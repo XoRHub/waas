@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EnvRowsEditor } from '@/components/EnvRowsEditor';
-import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
-import { MetadataEditor } from '@/components/MetadataEditor';
-import { ScheduleEditor } from '@/components/ScheduleEditor';
 import type { PanelTab } from '@/components/TabbedPanels';
-import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
-import { fromEnvRows, toEnvRows, type EnvRow } from '@/lib/envRows';
 import { holdsCompute } from '@/lib/lifecycle';
-import { canOverrideField, sameOverride } from '@/lib/overrides';
+import {
+  changedOverrides,
+  overrideDraft,
+  overrideValues,
+  type OverrideChange,
+} from '@/lib/overrideDraft';
+import { overrideRights, sameOverride } from '@/lib/overrides';
 import {
   displayCpu,
   displayMemory,
@@ -29,24 +29,15 @@ import {
   withSidecars,
   workspaceSizing,
 } from '@/lib/sizing';
+import { overrideTabs } from '@/sections/overrideTabs';
 import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
-import type { Toleration, Workspace, WorkspaceSchedule } from '@/types';
-
-const TOLERATION_OPERATORS = ['Equal', 'Exists'];
-const TOLERATION_EFFECTS = ['', 'NoSchedule', 'PreferNoSchedule', 'NoExecute'];
-
-// An absent operator means Equal.
-const defaultedOperators = (tolerations: Toleration[]) =>
-  tolerations.map((tol) => ({
-    ...tol,
-    operator: tol.operator === 'Equal' ? undefined : tol.operator,
-  }));
+import type { Workspace } from '@/types';
 
 /**
  * Runtime reconfiguration of an INSTANTIATED workspace: env, node placement
  * (nodeSelector + tolerations), metadata, schedule and sizing. Each group is
- * editable only when the template ∩ policy rights allow it (admins bypass),
+ * editable only when the template ∩ policy rights allow it (lib/overrides),
  * exactly like at creation; the webhook stays the enforcement point.
  * The change reaches the desktop at the next stop/start boundary — or
  * immediately via the drift badge reload.
@@ -69,13 +60,7 @@ export function useRuntimeSettings(workspace: Workspace): {
   const template = templates.data?.data.find((tpl) => tpl.name === workspace.templateRef);
   const image = catalog.data?.data.find((img) => img.templates?.includes(workspace.templateRef));
   const q = quota.data?.data;
-  const isAdmin = user?.role === 'admin';
-  const canOverride = (field: string) =>
-    canOverrideField(field, {
-      isAdmin,
-      templateAllows: template?.allowedOverrides,
-      policyAllows: q?.allowedOverrides,
-    });
+  const { can: canOverride } = overrideRights(user, template, q?.allowedOverrides);
 
   // The workspace prop is polled: the fields are seeded from, and compared
   // with, what was stored when the page opened, or saved from it since.
@@ -84,17 +69,13 @@ export function useRuntimeSettings(workspace: Workspace): {
     schedule: workspace.runtime?.schedule ?? workspace.schedule,
   }));
   const runtime = opened.runtime;
-  const [envRows, setEnvRows] = useState<EnvRow[]>(() => toEnvRows(runtime?.env ?? []));
-  const [nodeSel, setNodeSel] = useState<Record<string, string>>(() => runtime?.nodeSelector ?? {});
-  const [tolRows, setTolRows] = useState<Toleration[]>(() => runtime?.tolerations ?? []);
-  const [labels, setLabels] = useState<Record<string, string>>(() => runtime?.labels ?? {});
-  const [annotations, setAnnotations] = useState<Record<string, string>>(
-    () => runtime?.annotations ?? {},
-  );
   // Displayed schedule: the stored override, else the EFFECTIVE schedule
   // the model already resolved (workspace.schedule = override ?? template)
   // — synchronous, unlike the templates query.
-  const [schedule, setSchedule] = useState<WorkspaceSchedule | undefined>(opened.schedule);
+  const openedValues = { ...runtime, schedule: opened.schedule };
+  const [draft, setDraft] = useState(() => overrideDraft(openedValues));
+  const patch: OverrideChange = (change) =>
+    setDraft((prev) => ({ ...prev, ...(typeof change === 'function' ? change(prev) : change) }));
   // Saved as an empty map: back to the template sizing.
   const hadResources = Object.keys(runtime?.resources ?? {}).length > 0;
   const [customSizing, setCustomSizing] = useState(hadResources);
@@ -131,44 +112,19 @@ export function useRuntimeSettings(workspace: Workspace): {
   const memValue = memory ?? memBounds.initial;
 
   // Only CHANGED fields travel: a provided field replaces the stored
-  // override wholesale, so an untouched group must stay absent.
+  // override wholesale, so an untouched group must stay absent. The
+  // schedule is compared against the DISPLAYED initial: cleared, it is
+  // sent empty — back to the template's schedule (presence = override).
   const changes = () => {
-    const input: UpdateOverridesInput = {};
-    if (canOverride('env')) {
-      const env = fromEnvRows(envRows);
-      if (!sameOverride(env, fromEnvRows(toEnvRows(runtime?.env ?? [])))) {
-        input.env = env;
-      }
-    }
-    if (canOverride('nodeSelector')) {
-      if (!sameOverride(nodeSel, runtime?.nodeSelector)) {
-        input.nodeSelector = nodeSel;
-      }
-    }
-    if (canOverride('tolerations')) {
-      const tols = tolRows.filter((tol) =>
-        Boolean(tol.key || tol.operator || tol.value || tol.effect),
-      );
-      if (!sameOverride(defaultedOperators(tols), defaultedOperators(runtime?.tolerations ?? []))) {
-        input.tolerations = tols;
-      }
-    }
-    if (canOverride('metadata')) {
-      if (!sameOverride(labels, runtime?.labels)) {
-        input.labels = labels;
-      }
-      if (!sameOverride(annotations, runtime?.annotations)) {
-        input.annotations = annotations;
-      }
-    }
-    if (canOverride('schedule')) {
-      // Compared against the DISPLAYED initial: untouched sends nothing;
-      // edited sends the full schedule; cleared sends {} — back to the
-      // template's schedule (presence = override).
-      if (!sameOverride(schedule, opened.schedule)) {
-        input.schedule = schedule ?? {};
-      }
-    }
+    const input: UpdateOverridesInput = changedOverrides(
+      overrideValues(draft, canOverride),
+      // The stored tolerations as they are: a row the draft leaves out,
+      // not one Kubernetes takes, is a row to remove.
+      {
+        ...overrideValues(overrideDraft(openedValues), () => true),
+        tolerations: runtime?.tolerations,
+      },
+    );
     if (canOverride('resources')) {
       if (customSizing) {
         // Untouched stored sizing is not resent; newly enabled sizing sends what is shown.
@@ -190,20 +146,8 @@ export function useRuntimeSettings(workspace: Workspace): {
   const touched = (...fields: (keyof UpdateOverridesInput)[]) =>
     fields.some((field) => input?.[field] !== undefined);
 
-  const locked = <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>;
-
-  const envEditable = canOverride('env');
-  const selEditable = canOverride('nodeSelector');
-  const tolEditable = canOverride('tolerations');
   const resEditable = canOverride('resources');
-  const metaEditable = canOverride('metadata');
-  const schedEditable = canOverride('schedule');
-  const placementEditable = selEditable || tolEditable;
 
-  // One tab per group. A group gets its tab when the right is delegated
-  // OR a value is already stored — a stored override with the right
-  // revoked shows read-only (🔒): hiding it would keep it silently
-  // applying with no UI trace. No right and nothing stored = no tab.
   // Which tabs exist follows the live workspace.
   const live = workspace.runtime;
   const stored = {
@@ -215,123 +159,6 @@ export function useRuntimeSettings(workspace: Workspace): {
     schedule: Boolean(live?.schedule),
     resources: Boolean(live?.resources),
   };
-
-  const envContent = (
-    <div className="space-y-2">
-      <EnvRowsEditor rows={envRows} onChange={setEnvRows} disabled={!envEditable} />
-    </div>
-  );
-
-  const placementContent = (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-muted">{t('portal.runtime.nodeSelector')}</span>
-        {!selEditable && placementEditable && locked}
-      </div>
-      <KeyValueEditor
-        value={nodeSel}
-        onChange={setNodeSel}
-        disabled={!selEditable}
-        keyPlaceholder={t('portal.runtime.selectorKey')}
-        valuePlaceholder={t('portal.runtime.selectorValue')}
-        addLabel={t('portal.runtime.addSelector')}
-      />
-
-      <div className="flex items-center gap-2 pt-1">
-        <span className="text-xs text-muted">{t('portal.runtime.tolerations')}</span>
-        {!tolEditable && placementEditable && locked}
-      </div>
-      {tolRows.map((tol, i) => (
-        <div key={i} className="flex gap-1">
-          <input
-            className={`w-1/4 ${rowInput}`}
-            placeholder={t('portal.runtime.tolKey')}
-            value={tol.key ?? ''}
-            disabled={!tolEditable}
-            onChange={(e) =>
-              setTolRows((rows) =>
-                rows.map((r, j) => (j === i ? { ...r, key: e.target.value || undefined } : r)),
-              )
-            }
-          />
-          <select
-            className="field-sm w-auto px-1 text-xs"
-            aria-label={t('portal.runtime.tolOperator')}
-            value={tol.operator ?? 'Equal'}
-            disabled={!tolEditable}
-            onChange={(e) =>
-              setTolRows((rows) =>
-                rows.map((r, j) => (j === i ? { ...r, operator: e.target.value } : r)),
-              )
-            }
-          >
-            {TOLERATION_OPERATORS.map((op) => (
-              <option key={op} value={op}>
-                {op}
-              </option>
-            ))}
-          </select>
-          <input
-            className={`w-1/5 ${rowInput}`}
-            placeholder={t('portal.runtime.tolValue')}
-            value={tol.value ?? ''}
-            disabled={!tolEditable || tol.operator === 'Exists'}
-            onChange={(e) =>
-              setTolRows((rows) =>
-                rows.map((r, j) => (j === i ? { ...r, value: e.target.value || undefined } : r)),
-              )
-            }
-          />
-          <select
-            className="field-sm w-auto px-1 text-xs"
-            aria-label={t('portal.runtime.tolEffect')}
-            value={tol.effect ?? ''}
-            disabled={!tolEditable}
-            onChange={(e) =>
-              setTolRows((rows) =>
-                rows.map((r, j) => (j === i ? { ...r, effect: e.target.value || undefined } : r)),
-              )
-            }
-          >
-            {TOLERATION_EFFECTS.map((effect) => (
-              <option key={effect} value={effect}>
-                {effect === '' ? t('portal.runtime.tolAnyEffect') : effect}
-              </option>
-            ))}
-          </select>
-          {tolEditable && (
-            <button
-              type="button"
-              onClick={() => setTolRows((rows) => rows.filter((_, j) => j !== i))}
-              className={removeButton}
-              aria-label={t('app.delete')}
-            >
-              ✕
-            </button>
-          )}
-        </div>
-      ))}
-      {tolEditable && (
-        <button
-          type="button"
-          onClick={() => setTolRows((rows) => [...rows, { operator: 'Equal' }])}
-          className={addButton}
-        >
-          + {t('portal.runtime.addToleration')}
-        </button>
-      )}
-    </div>
-  );
-
-  const metadataContent = (
-    <MetadataEditor
-      labels={labels}
-      onLabelsChange={setLabels}
-      annotations={annotations}
-      onAnnotationsChange={setAnnotations}
-      disabled={!metaEditable}
-    />
-  );
 
   const resourcesContent = (
     <SizeSection
@@ -371,68 +198,23 @@ export function useRuntimeSettings(workspace: Workspace): {
 
   // The reminder is stated once per runtime section (they share the
   // navigation with the Connection section, which it does not concern).
-  const tabs = runtimeSections(
-    [
-      ...(resEditable || stored.resources
-        ? [
-            {
-              id: 'resources',
-              changed: touched('resources'),
-              label: t('portal.runtime.resources'),
-              locked: !resEditable,
-              content: resourcesContent,
-            },
-          ]
-        : []),
-      ...(schedEditable || stored.schedule
-        ? [
-            {
-              id: 'schedule',
-              changed: touched('schedule'),
-              label: t('portal.runtime.schedule'),
-              locked: !schedEditable,
-              content: (
-                <ScheduleEditor value={schedule} onChange={setSchedule} disabled={!schedEditable} />
-              ),
-            },
-          ]
-        : []),
-      ...(envEditable || stored.env
-        ? [
-            {
-              id: 'env',
-              changed: touched('env'),
-              label: t('portal.runtime.environment'),
-              locked: !envEditable,
-              content: envContent,
-            },
-          ]
-        : []),
-      ...(metaEditable || stored.metadata
-        ? [
-            {
-              id: 'metadata',
-              changed: touched('labels', 'annotations'),
-              label: t('portal.runtime.metadata'),
-              locked: !metaEditable,
-              content: metadataContent,
-            },
-          ]
-        : []),
-      ...(placementEditable || stored.placement
-        ? [
-            {
-              id: 'placement',
-              changed: touched('nodeSelector', 'tolerations'),
-              label: t('portal.runtime.placement'),
-              locked: !placementEditable,
-              content: placementContent,
-            },
-          ]
-        : []),
-    ],
-    t('portal.runtime.hint'),
-  );
+  const tabs = overrideTabs({
+    t,
+    draft,
+    onChange: patch,
+    can: canOverride,
+    stored,
+    changed: {
+      resources: touched('resources'),
+      schedule: touched('schedule'),
+      env: touched('env'),
+      metadata: touched('labels', 'annotations'),
+      placement: touched('nodeSelector', 'tolerations'),
+    },
+    hint: t('portal.runtime.hint'),
+    resources: resourcesContent,
+    templateSchedule: template?.schedule,
+  });
   const markSaved = (sent: UpdateOverridesInput) =>
     setOpened((prev) => ({
       runtime: { ...prev.runtime, ...sent },

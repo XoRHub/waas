@@ -269,6 +269,8 @@ export function useCreateWorkspace() {
         protocol?: string;
         env?: TemplateEnvVar[];
         schedule?: { timezone?: string; uptime?: string[]; downtime?: string[] };
+        nodeSelector?: Record<string, string>;
+        tolerations?: Toleration[];
         labels?: Record<string, string>;
         annotations?: Record<string, string>;
         protocolSettings?: Record<string, string>;

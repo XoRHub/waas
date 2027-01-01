@@ -735,7 +735,7 @@ type QuotaStatus struct {
 	Features map[string]bool `json:"features,omitempty"`
 	// AllowedOverrides is the policy-level override allow-list (nil = the
 	// template's own list applies alone).
-	AllowedOverrides []string `json:"allowedOverrides,omitempty"`
+	AllowedOverrides []string `json:"allowedOverrides,omitzero"`
 	// RetainedVolumes/RetainedStorage break down how much of the storage
 	// usage comes from volumes kept after workspace deletion (already
 	// included in Used["storage"] — display detail, same server-side

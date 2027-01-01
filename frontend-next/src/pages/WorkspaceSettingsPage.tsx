@@ -4,13 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
 import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
-import { sectionedParams } from '@/components/ParamField';
-import {
-  delegatedSettings,
-  ProtocolParamsForm,
-  ProtocolTabs,
-  UserSettingsForm,
-} from '@/components/ProtocolTabs';
+import { delegatedSettings } from '@/components/ProtocolTabs';
 import { RightsPanel } from '@/components/RightsPanel';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import {
@@ -31,8 +25,10 @@ import { useRuntimeSettings } from '@/hooks/useRuntimeSettings';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
 import { effectivePhase } from '@/lib/lifecycle';
 import { sameOverride } from '@/lib/overrides';
-import { allowedParams } from '@/lib/userParams';
+import { profileEntry } from '@/lib/sessionParams';
+import { allowedParamsByProtocol } from '@/lib/userParams';
 import { hasNativeConfig } from '@/lib/viewers/registry';
+import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
 import { useAuthStore } from '@/stores/authStore';
 import { toastSuccess } from '@/stores/toastStore';
 import type { Workspace } from '@/types';
@@ -129,7 +125,6 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
   }));
   const [paramsByProto, setParamsByProto] = useState(openedParams);
 
-  const selected = protocols.find((p) => p.name === tab);
   const isAdmin = user?.role === 'admin';
   // Existing workspace: the value that matters is the EFFECTIVE config
   // the operator materialized (template + policy clipboard layer), read
@@ -175,18 +170,12 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
 
   const paramsAllowList = (p: (typeof protocols)[number]) =>
     isAdmin ? undefined : (p.resolvedUserParams ?? []);
-  // The params as a save would file them.
-  const cleanParams = (byProto: Record<string, Record<string, string>>) => {
-    const cleanedByProto: Record<string, Record<string, string>> = {};
-    for (const [proto, params] of Object.entries(byProto)) {
-      const allowList = isAdmin
-        ? undefined
-        : protocols.find((p) => p.name === proto)?.resolvedUserParams;
-      const cleaned = allowedParams(params, allowList);
-      if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
-    }
-    return cleanedByProto;
-  };
+  // The params as a save would file them. An absent list is unknown, not
+  // "nothing": purge nothing then.
+  const cleanParams = (byProto: Record<string, Record<string, string>>) =>
+    allowedParamsByProtocol(byProto, (name) =>
+      isAdmin ? undefined : protocols.find((p) => p.name === name)?.resolvedUserParams,
+    );
 
   const profileChanged =
     chosen !== openedChosen || !sameOverride(cleanParams(paramsByProto), cleanParams(openedParams));
@@ -235,18 +224,10 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
   const onError = () => (sent.current = false);
 
   const saveProfile = () => {
-    const cleanedByProto = cleanParams(paramsByProto);
-    const chosenParams = cleanedByProto[chosen];
+    const entry = profileEntry(chosen, defaultProtocol, cleanParams(paramsByProto));
     const settings = { ...user?.preferences?.workspaceSettings };
-    if (chosen === defaultProtocol && Object.keys(cleanedByProto).length === 0) {
-      delete settings[workspace.id];
-    } else {
-      settings[workspace.id] = {
-        protocol: chosen !== defaultProtocol ? chosen : undefined,
-        params: chosenParams,
-        paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
-      };
-    }
+    if (entry) settings[workspace.id] = entry;
+    else delete settings[workspace.id];
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
       { onSuccess: () => done(savedWord), onError },
@@ -292,11 +273,12 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
   const profileError = updateProfile.error?.message;
   const saving = updateOverrides.isPending || updateProfile.isPending;
 
-  // Something to choose about the connection, not only to read.
-  const connectionChoice =
-    names.length > 1 ||
-    settingNames.length > 0 ||
-    protocols.some((p) => sectionedParams(meta.data?.data, p.name, paramsAllowList(p)).length > 0);
+  const connectionChoice = hasConnectionChoice(
+    protocols,
+    meta.data?.data,
+    () => settable,
+    paramsAllowList,
+  );
   const rights = [
     ...(connectionChoice ? [t('portal.settingsTabConnection')] : []),
     ...runtime.tabs.filter((tab) => !tab.locked).map((tab) => tab.label),
@@ -328,95 +310,62 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                 content: (
                   <div className="max-w-xl space-y-4">
                     {names.length > 0 ? (
-                      <>
-                        <ProtocolTabs
-                          protocols={names}
-                          active={tab}
-                          onSelect={setTab}
-                          badge={(p) =>
-                            p === chosen ? <span className="text-[10px]">●</span> : null
-                          }
-                        />
-                        {selected && (
-                          <div className="space-y-3">
-                            <label className="flex items-center gap-2 text-sm text-muted">
-                              <input
-                                type="radio"
-                                name="chosen-protocol"
-                                checked={chosen === tab}
-                                onChange={() => setChosen(tab)}
-                              />
-                              {t('portal.useThisProtocol')}
-                              {tab === defaultProtocol && (
-                                <span className="text-xs text-muted">
-                                  ({t('portal.protocolDefault')})
-                                </span>
-                              )}
-                            </label>
-                            <UserSettingsForm
-                              meta={meta.data?.data}
-                              protocol={tab}
-                              allowList={settable}
-                              templateConfig={
-                                template &&
-                                (template.protocols?.find((p) => p.name === tab)?.config ?? '')
-                              }
-                              values={settingsShown}
-                              onChange={(name, value) =>
-                                setSettingsDraft((prev) => ({ ...prev, [name]: value }))
-                              }
-                            />
-                            {staleNames.length > 0 && (
-                              <div className="space-y-1 text-xs text-wait-fg">
-                                <p>
-                                  {t(
-                                    kept.length > 0
-                                      ? 'portal.keptSettings'
-                                      : 'portal.staleSettings',
-                                    {
-                                      list: staleNames
-                                        .map((n) => `${n} = ${storedSettings[n]}`)
-                                        .join(', '),
-                                    },
-                                  )}
-                                </p>
-                                <label className="flex items-center gap-2">
-                                  <input
-                                    type="checkbox"
-                                    checked={dropStale}
-                                    onChange={(e) => setDropStale(e.target.checked)}
-                                  />
-                                  {t('portal.staleSettingsRemove')}
-                                </label>
-                              </div>
-                            )}
-                            <ProtocolParamsForm
-                              key={tab}
-                              meta={meta.data?.data}
-                              protocol={tab}
-                              values={paramsByProto[tab] ?? {}}
-                              onChange={(name, value) =>
-                                setParamsByProto((prev) => ({
-                                  ...prev,
-                                  [tab]: { ...prev[tab], [name]: value },
-                                }))
-                              }
-                              allowList={paramsAllowList(selected)}
-                              placeholders={selected.params}
-                              columns={1}
-                              audioPortExposed={selected.exposeAudioPort ?? false}
-                              kasmvncConfig={
-                                hasNativeConfig(tab)
-                                  ? {
-                                      content: kasmCfg.data?.data.config ?? '',
-                                      variant: 'effective',
-                                    }
-                                  : undefined
-                              }
-                            />
-                          </div>
-                        )}
-                      </>
+                      <ConnectionSection
+                        protocols={protocols}
+                        meta={meta.data?.data}
+                        tab={tab}
+                        onTab={setTab}
+                        chosen={chosen}
+                        onChosen={setChosen}
+                        defaultProtocol={defaultProtocol}
+                        settings={{
+                          allowList: () => settable,
+                          templateConfig: (p) =>
+                            template &&
+                            (template.protocols?.find((tp) => tp.name === p.name)?.config ?? ''),
+                          values: settingsShown,
+                          onChange: (name, value) =>
+                            setSettingsDraft((prev) => ({ ...prev, [name]: value })),
+                        }}
+                        notice={
+                          staleNames.length > 0 && (
+                            <div className="space-y-1 text-xs text-wait-fg">
+                              <p>
+                                {t(
+                                  kept.length > 0 ? 'portal.keptSettings' : 'portal.staleSettings',
+                                  {
+                                    list: staleNames
+                                      .map((n) => `${n} = ${storedSettings[n]}`)
+                                      .join(', '),
+                                  },
+                                )}
+                              </p>
+                              <label className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={dropStale}
+                                  onChange={(e) => setDropStale(e.target.checked)}
+                                />
+                                {t('portal.staleSettingsRemove')}
+                              </label>
+                            </div>
+                          )
+                        }
+                        params={{
+                          values: paramsByProto,
+                          onChange: (protocol, name, value) =>
+                            setParamsByProto((prev) => ({
+                              ...prev,
+                              [protocol]: { ...prev[protocol], [name]: value },
+                            })),
+                          allowList: paramsAllowList,
+                          columns: 1,
+                        }}
+                        nativeConfig={() => ({
+                          content: kasmCfg.data?.data.config ?? '',
+                          variant: 'effective',
+                        })}
+                      />
                     ) : (
                       <p className="text-sm text-muted">
                         {t('portal.protocol')}: {(workspace.protocol || 'vnc').toUpperCase()}

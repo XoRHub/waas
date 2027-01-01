@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useSearchParams } from 'react-router';
 import en from '@/i18n/locales/en.json';
@@ -92,3 +92,26 @@ export async function keepsItsSteps({
   await to(check);
   await at(check);
 }
+
+// Driving a creation through its steps.
+export const pick = async (name: RegExp) =>
+  userEvent.click(await screen.findByRole('radio', { name }));
+export const step = () => document.querySelector('[aria-current="step"]')?.textContent?.slice(1);
+export const action = () => screen.getByRole('button', { name: /^(Continue|Create)$/ });
+// jsdom does not snap a range value to its step like browsers do, and would
+// block a click on the button.
+export const submit = async () => {
+  await waitFor(() => expect(action()).toBeEnabled());
+  fireEvent.submit(action().closest('form')!);
+};
+export const goTo = async (name: string) => {
+  while (step() !== name) {
+    const from = step();
+    await submit();
+    await waitFor(() => expect(step()).not.toBe(from));
+  }
+};
+export const create = async () => {
+  await goTo('Check');
+  await submit();
+};

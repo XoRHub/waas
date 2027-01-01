@@ -134,8 +134,6 @@
     "kasmvncManagedConfigHintEffective": "The configuration actually applied to this workspace (template, your own settings and your policy). Informational — not editable here.",
     "kasmvncManagedConfigEmpty": "No custom configuration — the image defaults apply.",
     "connection": "Connection",
-    "protocolLocked": "locked by template",
-    "protocolLockedHint": "This template does not allow overriding the protocol.",
     "tabWorkspaces": "My workspaces",
     "loadError": "Your workspaces could not be loaded. Check your connection and try again.",
     "noTemplates": "No template available — contact your administrator.",
@@ -1652,7 +1650,8 @@
     "cardUp": "starts {{when}}",
     "cardDown": "stops {{when}}",
     "invalidCron": "Invalid cron expression: {{cron}}",
-    "invalidTimezone": "Unknown IANA timezone"
+    "invalidTimezone": "Unknown IANA timezone",
+    "templateApplies": "Left empty, the template's schedule applies."
   },
   "tabs": {
     "scrollLeft": "More tabs to the left",

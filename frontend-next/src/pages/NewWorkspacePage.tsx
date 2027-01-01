@@ -1,25 +1,8 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-  type SetStateAction,
-} from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { FormPage } from '@/components/FormPage';
-import { MetadataEditor } from '@/components/MetadataEditor';
-import { sectionedParams } from '@/components/ParamField';
-import {
-  ProtocolParamsForm,
-  ProtocolTabs,
-  UserSettingsForm,
-  delegatedSettings,
-} from '@/components/ProtocolTabs';
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
-import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { StepActions } from '@/components/StepActions';
 import { StepPanels } from '@/components/StepPanels';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
@@ -41,16 +24,18 @@ import { useSteps } from '@/hooks/useSteps';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
-import { runtimeSections } from '@/dialogs/runtimeSections';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaShares } from '@/sections/QuotaGauges';
+import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
+import { overrideTabs } from '@/sections/overrideTabs';
 import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
-import type { EnvRow } from '@/lib/envRows';
 import { confirmPause } from '@/lib/lifecycle';
-import { RIGHT_GROUPS, canOverrideField, sameOverride } from '@/lib/overrides';
-import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
+import { overrideDraft, type OverrideDraft } from '@/lib/overrideDraft';
+import { RIGHT_GROUPS, overrideRights, sameOverride } from '@/lib/overrides';
+import { profileEntry } from '@/lib/sessionParams';
+import { protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
   displayCpu,
@@ -74,13 +59,12 @@ import {
   templateSizing,
   type SliderBounds,
 } from '@/lib/sizing';
-import type { WorkspaceSchedule } from '@/types';
 
 const STEPS = ['desktop', 'files', 'size', 'options', 'check'] as const;
 type Step = (typeof STEPS)[number];
 
 /** What the user entered for one template: another template starts afresh. */
-interface Draft {
+interface Draft extends OverrideDraft {
   template: string;
   /** Its own size or the template's; null = not chosen. */
   custom: boolean | null;
@@ -93,12 +77,9 @@ interface Draft {
   /** Per protocol: switching tabs never loses edits. */
   protoParams: Record<string, Record<string, string>>;
   settings: Record<string, string>;
-  envRows: EnvRow[];
-  schedule: WorkspaceSchedule | undefined;
-  labels: Record<string, string>;
-  annotations: Record<string, string>;
 }
 const emptyDraft = (template: string): Draft => ({
+  ...overrideDraft(),
   template,
   custom: null,
   cpu: null,
@@ -107,10 +88,6 @@ const emptyDraft = (template: string): Draft => ({
   protoTab: '',
   protoParams: {},
   settings: {},
-  envRows: [],
-  schedule: undefined,
-  labels: {},
-  annotations: {},
 });
 
 // What the server gives a template that declares no size.
@@ -213,15 +190,13 @@ export function NewWorkspacePage() {
     requests: template?.requests,
     left,
   });
-  const isAdmin = user?.role === 'admin';
   // Template ∩ policy gate, shared with the runtime settings tab
   // (lib/overrides mirrors the webhook; enforcement stays server-side).
-  const canOverride = (field: string) =>
-    canOverrideField(field, {
-      isAdmin,
-      templateAllows: template?.allowedOverrides,
-      policyAllows: q?.allowedOverrides,
-    });
+  const {
+    isAdmin,
+    ownsTemplate,
+    can: canOverride,
+  } = overrideRights(user, template, q?.allowedOverrides);
   const resizable = canOverride('resources');
   // Until the user chooses, the template's size while both its limits fit,
   // and nothing is sent. A custom size sends both amounts: it replaces the
@@ -255,20 +230,13 @@ export function NewWorkspacePage() {
   const tplProtocols = template?.protocols ?? [];
   const protoNames = tplProtocols.map((p) => p.name);
   const defaultProtocol = tplProtocols.find((p) => p.default)?.name ?? tplProtocols[0]?.name ?? '';
-  const protocolOverridable = canOverride('protocol');
-  const effectiveProtocol = (protocolOverridable && draft.chosen) || defaultProtocol;
+  const effectiveProtocol = draft.chosen || defaultProtocol;
   const tab = protoNames.includes(draft.protoTab)
     ? draft.protoTab
     : effectiveProtocol || protoNames[0] || '';
-  const tabProto = tplProtocols.find((p) => p.name === tab);
-  // Mirrors the webhook: the template's owner skips the template's lists
-  // (allowedOverrides, userParams), not the policy's; an admin skips both.
-  const ownsTemplate = !!template?.overridesOwner && template.overridesOwner === user?.username;
-  const mayOverrideParams = canOverrideField('protocolParams', {
-    isAdmin,
-    templateAllows: ownsTemplate ? ['protocolParams'] : template?.allowedOverrides,
-    policyAllows: q?.allowedOverrides,
-  });
+  const mayOverrideParams = canOverride('protocolParams');
+  // The settings are the workspace's: its template's owner skips userParams
+  // too, like an admin.
   const settingsAllowList = (p: (typeof tplProtocols)[number]) =>
     !mayOverrideParams ? [] : isAdmin || ownsTemplate ? undefined : (p.resolvedUserParams ?? []);
   // Connection params: the template's owner stays bound by userParams.
@@ -347,7 +315,7 @@ export function NewWorkspacePage() {
     }),
   ];
 
-  const { input, chosenProtocol, cleanedByProto } = buildCreateInput({
+  const { input, cleanedByProto } = buildCreateInput({
     templateRef,
     displayName,
     homeVolumeName: homeVolume,
@@ -358,10 +326,7 @@ export function NewWorkspacePage() {
     effectiveProtocol,
     protoParamsByProto: draft.protoParams,
     settingsDraft: draft.settings,
-    envRows: draft.envRows,
-    schedule: draft.schedule,
-    labels: draft.labels,
-    annotations: draft.annotations,
+    draft,
     cpu: cpuValue,
     memory: memValue,
     keepTemplateSizing: !custom,
@@ -391,14 +356,11 @@ export function NewWorkspacePage() {
         onSuccess: ({ data: workspace }) => {
           // Connection tuning lives in the profile (as the post-creation
           // settings page writes it); server re-validates
-          // at connect time.
-          if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
-            const settings = { ...user?.preferences?.workspaceSettings };
-            settings[workspace.id] = {
-              protocol: chosenProtocol,
-              params: cleanedByProto[effectiveProtocol],
-              paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
-            };
+          // at connect time. Filed whatever the rights: a connect may pick
+          // any protocol of the template.
+          const entry = profileEntry(effectiveProtocol, defaultProtocol, cleanedByProto);
+          if (entry) {
+            const settings = { ...user?.preferences?.workspaceSettings, [workspace.id]: entry };
             updateProfile.mutate({
               preferences: { ...user?.preferences, workspaceSettings: settings },
             });
@@ -418,92 +380,35 @@ export function NewWorkspacePage() {
   // component: a component recreated each render would remount and lose
   // the editors' internal drafts on every keystroke.
   const connectionContent = (
-    <>
-      {tplProtocols.length > 1 ? (
-        <>
-          <ProtocolTabs
-            protocols={protoNames}
-            active={tab}
-            onSelect={(protoTab) => patch({ protoTab })}
-            badge={(p) => (p === effectiveProtocol ? <span className="text-[10px]">●</span> : null)}
-          />
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <input
-              type="radio"
-              name="create-chosen-protocol"
-              checked={effectiveProtocol === tab}
-              disabled={!protocolOverridable}
-              onChange={() => patch({ chosen: tab })}
-            />
-            {t('portal.useThisProtocol')}
-            {tab === defaultProtocol && (
-              <span className="text-xs text-muted">({t('portal.protocolDefault')})</span>
-            )}
-            {!protocolOverridable && (
-              <span className="text-xs text-muted" title={t('portal.protocolLockedHint')}>
-                🔒 {t('portal.protocolLocked')}
-              </span>
-            )}
-          </label>
-        </>
-      ) : tplProtocols.length === 1 ? (
-        // Single protocol: show it instead of an empty box — the
-        // connection is never a mystery.
-        <p className="text-sm text-muted">
-          {t('portal.protocol')}:{' '}
-          <span className="font-medium">{tplProtocols[0].name.toUpperCase()}</span>
-          {tplProtocols[0].port ? (
-            <span className="text-muted">
-              {' '}
-              · {t('portal.port')} {tplProtocols[0].port}
-            </span>
-          ) : null}{' '}
-          <span className="text-xs text-muted">({t('portal.protocolDefault')})</span>
-        </p>
-      ) : null}
-      {/* The SAME shared per-protocol form as connection settings
-            and the admin template editor: template-locked values as
-            placeholders, the server-resolved userParams allow-list
-            (cat: expanded; admins bypass). */}
-      {tabProto && (
-        <UserSettingsForm
-          meta={meta.data?.data}
-          protocol={tabProto.name}
-          allowList={settingsAllowList(tabProto)}
-          templateConfig={tabProto.config ?? ''}
-          values={draft.settings}
-          onChange={(name, value) => patch((d) => ({ settings: { ...d.settings, [name]: value } }))}
-        />
-      )}
-      {tabProto && (
-        <ProtocolParamsForm
-          key={tabProto.name}
-          meta={meta.data?.data}
-          protocol={tabProto.name}
-          values={draft.protoParams[tabProto.name] ?? {}}
-          onChange={(name, value) =>
-            patch((d) => ({
-              protoParams: {
-                ...d.protoParams,
-                [tabProto.name]: { ...d.protoParams[tabProto.name], [name]: value },
-              },
-            }))
-          }
-          allowList={paramsAllowList(tabProto)}
-          placeholders={tabProto.params}
-          audioPortExposed={tabProto.exposeAudioPort ?? false}
-          // kasmvnc: nothing is set at connect time, but the admin's config
-          // exists and will apply — surface it read-only (the raw
-          // template text: the workspace is not born yet, the
-          // policy-merged effective content does not exist).
-          kasmvncConfig={
-            hasNativeConfig(tabProto.name)
-              ? { content: tabProto.config ?? '', variant: 'template' }
-              : undefined
-          }
-        />
-      )}
-    </>
+    <ConnectionSection
+      protocols={tplProtocols}
+      meta={meta.data?.data}
+      tab={tab}
+      onTab={(protoTab) => patch({ protoTab })}
+      chosen={effectiveProtocol}
+      onChosen={(chosen) => patch({ chosen })}
+      defaultProtocol={defaultProtocol}
+      settings={{
+        allowList: settingsAllowList,
+        templateConfig: (p) => p.config ?? '',
+        values: draft.settings,
+        onChange: (name, value) => patch((d) => ({ settings: { ...d.settings, [name]: value } })),
+      }}
+      params={{
+        values: draft.protoParams,
+        onChange: (protocol, name, value) =>
+          patch((d) => ({
+            protoParams: {
+              ...d.protoParams,
+              [protocol]: { ...d.protoParams[protocol], [name]: value },
+            },
+          })),
+        allowList: paramsAllowList,
+      }}
+      // The workspace is not born yet: the admin's own text, not the
+      // content the policy is merged into.
+      nativeConfig={(p) => ({ content: p.config ?? '', variant: 'template' })}
+    />
   );
 
   const sizeContent = (
@@ -522,56 +427,16 @@ export function NewWorkspacePage() {
     />
   );
 
-  const optionTabs: PanelTab[] = [
-    ...(canOverride('schedule')
-      ? [
-          {
-            id: 'schedule',
-            label: t('portal.runtime.schedule'),
-            content: (
-              <ScheduleEditor
-                value={draft.schedule ?? template?.schedule}
-                onChange={(schedule) => patch({ schedule })}
-              />
-            ),
-          },
-        ]
-      : []),
-    ...(canOverride('env')
-      ? [
-          {
-            id: 'env',
-            label: t('portal.runtime.environment'),
-            content: (
-              <div className="space-y-2">
-                <EnvRowsEditor
-                  rows={draft.envRows}
-                  onChange={(next: SetStateAction<EnvRow[]>) =>
-                    patch((d) => ({ envRows: typeof next === 'function' ? next(d.envRows) : next }))
-                  }
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(canOverride('metadata')
-      ? [
-          {
-            id: 'metadata',
-            label: t('portal.runtime.metadata'),
-            content: (
-              <MetadataEditor
-                labels={draft.labels}
-                onLabelsChange={(labels) => patch({ labels })}
-                annotations={draft.annotations}
-                onAnnotationsChange={(annotations) => patch({ annotations })}
-              />
-            ),
-          },
-        ]
-      : []),
-  ];
+  // Nothing is stored yet: a section is there by its rights alone. One of
+  // the two of the placement leaves the other half read-only.
+  const optionTabs = overrideTabs({
+    t,
+    draft,
+    onChange: patch,
+    can: canOverride,
+    hint: t('portal.advancedModeHint'),
+    templateSchedule: template?.schedule,
+  });
 
   const sections: PanelTab[] = [
     ...(tplProtocols.length > 0
@@ -583,15 +448,14 @@ export function NewWorkspacePage() {
           },
         ]
       : []),
-    ...runtimeSections(optionTabs, t('portal.advancedModeHint')),
+    ...optionTabs,
   ];
 
-  // Something to choose about the connection, not only to read.
-  const connectionChoice = tplProtocols.some(
-    (p) =>
-      (protocolOverridable && tplProtocols.length > 1) ||
-      delegatedSettings(meta.data?.data, p.name, settingsAllowList(p)).length > 0 ||
-      sectionedParams(meta.data?.data, p.name, paramsAllowList(p)).length > 0,
+  const connectionChoice = hasConnectionChoice(
+    tplProtocols,
+    meta.data?.data,
+    settingsAllowList,
+    paramsAllowList,
   );
 
   const offered: Record<Step, boolean> = {
@@ -804,6 +668,11 @@ export function NewWorkspacePage() {
               [t('portal.runtime.environment'), input.overrides?.env?.map((e) => e.name)],
               [t('portal.runtime.labels'), Object.keys(input.overrides?.labels ?? {})],
               [t('portal.runtime.annotations'), Object.keys(input.overrides?.annotations ?? {})],
+              [t('portal.runtime.nodeSelector'), Object.keys(input.overrides?.nodeSelector ?? {})],
+              [
+                t('portal.runtime.tolerations'),
+                input.overrides?.tolerations?.map((tol) => tol.key ?? tol.operator ?? ''),
+              ],
             ] as [string, string[] | undefined][]
           ).flatMap(([label, names]): [string, ReactNode][] =>
             names?.length ? [[label, names.join(', ')]] : [],
@@ -837,10 +706,8 @@ export function NewWorkspacePage() {
   };
 
   // The connection counts when there is something to choose about it.
-  const rights = RIGHT_GROUPS.flatMap(([label, fields]) =>
-    (label === 'portal.settingsTabConnection' ? connectionChoice : fields.some(canOverride))
-      ? [t(label)]
-      : [],
+  const rights = RIGHT_GROUPS.flatMap(({ id, label, fields }) =>
+    (id === 'connection' ? connectionChoice : fields.some(canOverride)) ? [t(label)] : [],
   );
 
   return (

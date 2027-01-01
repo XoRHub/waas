@@ -130,6 +130,75 @@ describe('useRuntimeSettings', () => {
     expect(screen.getByDisplayValue('zone')).toBeDisabled();
   });
 
+  it('opens to the owner of the template what its list closes, not what the policy closes', async () => {
+    const entries = () =>
+      Array.from(document.querySelectorAll('[data-tab]'), (button) => button.textContent);
+    apiMock.route('/api/v1/workspace-templates', [{ ...template([]), overridesOwner: 'marc' }]);
+    const { unmount } = renderWithProviders(
+      <RuntimeForm workspace={workspace(undefined)} onApply={() => {}} />,
+    );
+    await waitFor(() =>
+      expect(entries()).toEqual([
+        'Resources',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]),
+    );
+    unmount();
+
+    apiMock.route('/api/v1/me/quota', { policy: 'default', allowedOverrides: ['env'] });
+    const onApply = renderForm(workspace(undefined));
+    await waitFor(() => expect(entries()).toEqual(['Environment']));
+    await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
+    await submit();
+    expect(onApply).toHaveBeenCalledWith({ env: [{ name: 'A', value: '' }] });
+  });
+
+  it('sends no toleration row left without a key', async () => {
+    const onApply = renderForm(workspace(undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Node placement' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith(null);
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await userEvent.type(screen.getAllByPlaceholderText('taint key')[1], 'gpu');
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ operator: 'Equal', key: 'gpu' }] });
+  });
+
+  it('removes a stored toleration row Kubernetes refuses', async () => {
+    const onApply = renderForm(
+      workspace({ tolerations: [{ operator: 'Equal' }, { key: 'gpu', operator: 'Exists' }] }),
+    );
+    await screen.findByRole('button', { name: /Node placement/ });
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ key: 'gpu', operator: 'Exists' }] });
+  });
+
+  it('sends no toleration value typed before Exists was chosen', async () => {
+    const onApply = renderForm(workspace(undefined));
+    await userEvent.click(await screen.findByRole('button', { name: 'Node placement' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await userEvent.type(screen.getByPlaceholderText('taint key'), 'gpu');
+    await userEvent.type(screen.getByPlaceholderText('value'), 'a100');
+    await userEvent.selectOptions(screen.getByLabelText('Operator'), 'Exists');
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ key: 'gpu', operator: 'Exists' }] });
+  });
+
+  it('removes the value stored beside Exists, which Kubernetes refuses', async () => {
+    const onApply = renderForm(
+      workspace({ tolerations: [{ key: 'gpu', operator: 'Exists', value: 'a100' }] }),
+    );
+    await waitFor(() => expect(screen.getByDisplayValue('gpu')).toBeEnabled());
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ key: 'gpu', operator: 'Exists' }] });
+  });
+
   it('untouched form sends nothing (null payload)', async () => {
     const onApply = renderForm(
       workspace({ labels: { team: 'blue' }, schedule: { timezone: 'Europe/Paris' } }),
@@ -170,8 +239,12 @@ describe('useRuntimeSettings', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Schedule/ }));
     const tz = await screen.findByDisplayValue('Europe/Paris');
     await waitFor(() => expect(tz).toBeEnabled());
+    const applies = "Left empty, the template's schedule applies.";
+    expect(screen.queryByText(applies)).toBeNull();
     await userEvent.clear(screen.getByDisplayValue('0 9 * * *'));
     await userEvent.clear(tz);
+    expect(screen.getByText(applies)).toBeInTheDocument();
+    expect(tz).toHaveValue('');
     await submit();
     expect(onApply).toHaveBeenCalledWith({ schedule: {} });
   });

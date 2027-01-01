@@ -4,7 +4,18 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { address, browserBack, browserForward, portalTab, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
-import { keepsItsSteps, noStepButton, stepButton, stepStates } from '@/test/steps';
+import {
+  action,
+  create,
+  goTo,
+  keepsItsSteps,
+  noStepButton,
+  pick,
+  step,
+  stepButton,
+  stepStates,
+  submit,
+} from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { t } from 'i18next';
@@ -51,27 +62,6 @@ vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no E
 
 const openPage = (search = '') =>
   renderPage('/workspaces/new', <NewWorkspacePage />, `/workspaces/new${search}`);
-const pick = async (name: RegExp) => userEvent.click(await screen.findByRole('radio', { name }));
-const step = () => document.querySelector('[aria-current="step"]')?.textContent?.slice(1);
-const action = () => screen.getByRole('button', { name: /^(Continue|Create)$/ });
-// jsdom does not snap a range value to its step like browsers do, and would
-// block a click on the button.
-const submit = async () => {
-  await waitFor(() => expect(action()).toBeEnabled());
-  fireEvent.submit(action().closest('form')!);
-};
-const goTo = async (name: string) => {
-  while (step() !== name) {
-    const from = step();
-    await submit();
-    await waitFor(() => expect(step()).not.toBe(from));
-  }
-};
-const create = async () => {
-  await goTo('Check');
-  await submit();
-};
-
 describe('NewWorkspacePage', () => {
   beforeEach(() => {
     apiMock.api.post.mockClear();
@@ -867,7 +857,13 @@ describe('NewWorkspacePage', () => {
       await pick(/XFCE Desktop/);
       // No retained volume: nothing to choose about files.
       await waitFor(() => expect(steps()).toEqual(['Desktop', 'Size', 'Options', 'Check']));
-      expect(options()).toEqual(['Connection', 'Schedule', 'Environment', 'Metadata']);
+      expect(options()).toEqual([
+        'Connection',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]);
       expect(rights()).toEqual([
         'Resources',
         'Schedule',
@@ -902,6 +898,183 @@ describe('NewWorkspacePage', () => {
     }
   });
 
+  it('opens to the owner of the template what its list closes, not what the policy closes', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const quota = await apiMock.api.get('/api/v1/me/quota');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: [],
+        overridesOwner: 'marc',
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    const options = () =>
+      [...document.querySelectorAll('[data-step="options"] [data-tab]')].map((b) => b.textContent);
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Size');
+      await goTo('Options');
+      expect(options()).toEqual([
+        'Connection',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]);
+
+      cleanup();
+      apiMock.route('/api/v1/me/quota', { ...(quota.data as object), allowedOverrides: ['env'] });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      noStepButton('Size');
+      expect(options()).toEqual(['Connection', 'Environment']);
+      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
+      await create();
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toEqual({
+        templateRef: 'xfce',
+        overrides: { env: [{ name: 'A', value: '' }] },
+      });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/me/quota', quota.data);
+    }
+  });
+
+  it('places the workspace on nodes from its creation, with the rights to', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['nodeSelector', 'tolerations'],
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
+      await userEvent.click(screen.getByRole('button', { name: '+ Add selector' }));
+      await userEvent.type(screen.getByPlaceholderText('label'), 'zone');
+      await userEvent.type(screen.getAllByPlaceholderText('value')[0], 'a');
+      await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+      await userEvent.type(screen.getByPlaceholderText('taint key'), 'gpu');
+      await userEvent.selectOptions(screen.getByLabelText('Operator'), 'Exists');
+      await goTo('Check');
+      const check = within(document.querySelector<HTMLElement>('[data-step="check"]')!);
+      expect(check.getByText('Node selector').nextElementSibling).toHaveTextContent('zone');
+      expect(check.getByText('Tolerations').nextElementSibling).toHaveTextContent('gpu');
+      await create();
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toEqual({
+        templateRef: 'xfce',
+        overrides: {
+          nodeSelector: { zone: 'a' },
+          tolerations: [{ key: 'gpu', operator: 'Exists' }],
+        },
+      });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
+  // A connect may pick any protocol of the template: without the right to
+  // change the workspace's own, the choice is the user's preference alone.
+  it.each([
+    ['in the profile alone without the protocol right', [], undefined],
+    ['on the workspace too with the right', ['protocol'], { protocol: 'vnc' }],
+  ])('files the protocol chosen %s', async (_where, allowedOverrides, overrides) => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides,
+        protocols: [
+          { name: 'kasmvnc', port: 6901, default: true },
+          { name: 'vnc', port: 5901 },
+        ],
+      },
+    ]);
+    apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
+    apiMock.api.patch.mockClear();
+    apiMock.api.patch.mockResolvedValueOnce({ data: { id: 'u1', username: 'marc' } });
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
+      await create();
+
+      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toEqual({ templateRef: 'xfce', overrides });
+      expect(apiMock.api.patch.mock.calls[0].slice(0, 2)).toEqual([
+        '/api/v1/me',
+        { preferences: { workspaceSettings: { w9: { protocol: 'vnc' } } } },
+      ]);
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
+  it('leaves a schedule emptied empty, and creates with the one of the template', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: ['schedule', 'tolerations'],
+        schedule: { timezone: 'Europe/Paris', uptime: ['0 8 * * 1-5'] },
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+      const timezone = screen.getByDisplayValue('Europe/Paris');
+      await userEvent.clear(screen.getByDisplayValue('0 8 * * 1-5'));
+      await userEvent.clear(timezone);
+      // Not the template's again.
+      expect(timezone).toHaveValue('');
+      expect(screen.queryByDisplayValue('0 8 * * 1-5')).toBeNull();
+      expect(screen.getByText("Left empty, the template's schedule applies.")).toBeVisible();
+      // A toleration row left as added is none.
+      await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
+      await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+      await goTo('Check');
+      expect(screen.getByText("The template's")).toBeInTheDocument();
+      await create();
+
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      // Never an empty schedule: it would count as an override.
+      expect(JSON.parse(JSON.stringify(apiMock.api.post.mock.calls[0][1]))).toStrictEqual({
+        templateRef: 'xfce',
+      });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+    }
+  });
+
   it('shows the template config read-only on the kasmvnc tab only', async () => {
     // kasmvnc+vnc never coexist on a real template (exclusive): this pair
     // only contrasts the native-config viewer with a guacd one.
@@ -919,7 +1092,8 @@ describe('NewWorkspacePage', () => {
     signIn({ username: 'marc' });
     openPage();
     await pick(/XFCE Desktop/);
-    await goTo('Check');
+    // Two protocols: one to choose, whatever the rights.
+    await goTo('Options');
 
     expect(screen.getByText(/x: 1/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
