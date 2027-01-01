@@ -183,8 +183,8 @@ describe('useRuntimeSettings', () => {
     const onApply = renderForm(workspace(undefined));
     await userEvent.click(await screen.findByRole('button', { name: 'Node placement' }));
     await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
-    await userEvent.type(screen.getByPlaceholderText('taint key'), 'gpu');
-    await userEvent.type(screen.getByPlaceholderText('value'), 'a100');
+    await userEvent.type(screen.getByLabelText('taint key'), 'gpu');
+    await userEvent.type(screen.getByLabelText('value'), 'a100');
     await userEvent.selectOptions(screen.getByLabelText('Operator'), 'Exists');
     await submit();
     expect(onApply).toHaveBeenLastCalledWith({ tolerations: [{ key: 'gpu', operator: 'Exists' }] });
