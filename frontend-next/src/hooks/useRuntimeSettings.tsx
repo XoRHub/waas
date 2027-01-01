@@ -9,7 +9,7 @@ import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
 import { fromEnvRows, toEnvRows, type EnvRow } from '@/lib/envRows';
 import { holdsCompute } from '@/lib/lifecycle';
-import { canOverrideField, sameOverride } from '@/lib/overrides';
+import { overrideRights, sameOverride } from '@/lib/overrides';
 import {
   displayCpu,
   displayMemory,
@@ -46,7 +46,7 @@ const defaultedOperators = (tolerations: Toleration[]) =>
 /**
  * Runtime reconfiguration of an INSTANTIATED workspace: env, node placement
  * (nodeSelector + tolerations), metadata, schedule and sizing. Each group is
- * editable only when the template ∩ policy rights allow it (admins bypass),
+ * editable only when the template ∩ policy rights allow it (lib/overrides),
  * exactly like at creation; the webhook stays the enforcement point.
  * The change reaches the desktop at the next stop/start boundary — or
  * immediately via the drift badge reload.
@@ -69,13 +69,7 @@ export function useRuntimeSettings(workspace: Workspace): {
   const template = templates.data?.data.find((tpl) => tpl.name === workspace.templateRef);
   const image = catalog.data?.data.find((img) => img.templates?.includes(workspace.templateRef));
   const q = quota.data?.data;
-  const isAdmin = user?.role === 'admin';
-  const canOverride = (field: string) =>
-    canOverrideField(field, {
-      isAdmin,
-      templateAllows: template?.allowedOverrides,
-      policyAllows: q?.allowedOverrides,
-    });
+  const { can: canOverride } = overrideRights(user, template, q?.allowedOverrides);
 
   // The workspace prop is polled: the fields are seeded from, and compared
   // with, what was stored when the page opened, or saved from it since.

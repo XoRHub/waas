@@ -49,7 +49,7 @@ import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvRow } from '@/lib/envRows';
 import { confirmPause } from '@/lib/lifecycle';
-import { RIGHT_GROUPS, canOverrideField, sameOverride } from '@/lib/overrides';
+import { RIGHT_GROUPS, overrideRights, sameOverride } from '@/lib/overrides';
 import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
@@ -213,15 +213,13 @@ export function NewWorkspacePage() {
     requests: template?.requests,
     left,
   });
-  const isAdmin = user?.role === 'admin';
   // Template ∩ policy gate, shared with the runtime settings tab
   // (lib/overrides mirrors the webhook; enforcement stays server-side).
-  const canOverride = (field: string) =>
-    canOverrideField(field, {
-      isAdmin,
-      templateAllows: template?.allowedOverrides,
-      policyAllows: q?.allowedOverrides,
-    });
+  const {
+    isAdmin,
+    ownsTemplate,
+    can: canOverride,
+  } = overrideRights(user, template, q?.allowedOverrides);
   const resizable = canOverride('resources');
   // Until the user chooses, the template's size while both its limits fit,
   // and nothing is sent. A custom size sends both amounts: it replaces the
@@ -261,14 +259,9 @@ export function NewWorkspacePage() {
     ? draft.protoTab
     : effectiveProtocol || protoNames[0] || '';
   const tabProto = tplProtocols.find((p) => p.name === tab);
-  // Mirrors the webhook: the template's owner skips the template's lists
-  // (allowedOverrides, userParams), not the policy's; an admin skips both.
-  const ownsTemplate = !!template?.overridesOwner && template.overridesOwner === user?.username;
-  const mayOverrideParams = canOverrideField('protocolParams', {
-    isAdmin,
-    templateAllows: ownsTemplate ? ['protocolParams'] : template?.allowedOverrides,
-    policyAllows: q?.allowedOverrides,
-  });
+  const mayOverrideParams = canOverride('protocolParams');
+  // The settings are the workspace's: its template's owner skips userParams
+  // too, like an admin.
   const settingsAllowList = (p: (typeof tplProtocols)[number]) =>
     !mayOverrideParams ? [] : isAdmin || ownsTemplate ? undefined : (p.resolvedUserParams ?? []);
   // Connection params: the template's owner stays bound by userParams.
@@ -837,10 +830,8 @@ export function NewWorkspacePage() {
   };
 
   // The connection counts when there is something to choose about it.
-  const rights = RIGHT_GROUPS.flatMap(([label, fields]) =>
-    (label === 'portal.settingsTabConnection' ? connectionChoice : fields.some(canOverride))
-      ? [t(label)]
-      : [],
+  const rights = RIGHT_GROUPS.flatMap(({ id, label, fields }) =>
+    (id === 'connection' ? connectionChoice : fields.some(canOverride)) ? [t(label)] : [],
   );
 
   return (

@@ -130,6 +130,33 @@ describe('useRuntimeSettings', () => {
     expect(screen.getByDisplayValue('zone')).toBeDisabled();
   });
 
+  it('opens to the owner of the template what its list closes, not what the policy closes', async () => {
+    const entries = () =>
+      Array.from(document.querySelectorAll('[data-tab]'), (button) => button.textContent);
+    apiMock.route('/api/v1/workspace-templates', [{ ...template([]), overridesOwner: 'marc' }]);
+    const { unmount } = renderWithProviders(
+      <RuntimeForm workspace={workspace(undefined)} onApply={() => {}} />,
+    );
+    await waitFor(() =>
+      expect(entries()).toEqual([
+        'Resources',
+        'Schedule',
+        'Environment',
+        'Metadata',
+        'Node placement',
+      ]),
+    );
+    unmount();
+
+    apiMock.route('/api/v1/me/quota', { policy: 'default', allowedOverrides: ['env'] });
+    const onApply = renderForm(workspace(undefined));
+    await waitFor(() => expect(entries()).toEqual(['Environment']));
+    await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
+    await submit();
+    expect(onApply).toHaveBeenCalledWith({ env: [{ name: 'A', value: '' }] });
+  });
+
   it('untouched form sends nothing (null payload)', async () => {
     const onApply = renderForm(
       workspace({ labels: { team: 'blue' }, schedule: { timezone: 'Europe/Paris' } }),

@@ -892,6 +892,51 @@ describe('NewWorkspacePage', () => {
     }
   });
 
+  it('opens to the owner of the template what its list closes, not what the policy closes', async () => {
+    const restore = await apiMock.api.get('/api/v1/workspace-templates');
+    const quota = await apiMock.api.get('/api/v1/me/quota');
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        name: 'xfce',
+        displayName: 'XFCE Desktop',
+        os: 'linux',
+        allowedOverrides: [],
+        overridesOwner: 'marc',
+        protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+      },
+    ]);
+    const options = () =>
+      [...document.querySelectorAll('[data-step="options"] [data-tab]')].map((b) => b.textContent);
+    try {
+      signIn({ username: 'marc' });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Size');
+      await goTo('Options');
+      expect(options()).toEqual(['Connection', 'Schedule', 'Environment', 'Metadata']);
+
+      cleanup();
+      apiMock.route('/api/v1/me/quota', { ...(quota.data as object), allowedOverrides: ['env'] });
+      openPage();
+      await pick(/XFCE Desktop/);
+      await goTo('Options');
+      noStepButton('Size');
+      expect(options()).toEqual(['Connection', 'Environment']);
+      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
+      await create();
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      expect(apiMock.api.post.mock.calls[0][1]).toEqual({
+        templateRef: 'xfce',
+        overrides: { env: [{ name: 'A', value: '' }] },
+      });
+    } finally {
+      apiMock.route('/api/v1/workspace-templates', restore.data);
+      apiMock.route('/api/v1/me/quota', quota.data);
+    }
+  });
+
   it('shows the template config read-only on the kasmvnc tab only', async () => {
     // kasmvnc+vnc never coexist on a real template (exclusive): this pair
     // only contrasts the native-config viewer with a guacd one.
