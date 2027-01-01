@@ -32,11 +32,16 @@ body {
 
 /* Brand wallpaper behind every page; an open session covers it. Opaque surfaces
    (cards, headers, the admin sidebar) sit above it. Fixed: it fills the
-   screen whatever the length of the page. --waas-wallpaper is the image an
-   admin uploaded for the theme of the page, when there is one. */
+   screen whatever the length of the page. --waas-wallpaper is what the
+   wallpaper an admin chose paints instead (lib/branding.ts): nothing, a
+   color, a pattern, or their image under a veil; a pattern that repeats sets
+   its size and position too. */
 .app-background {
-  background: var(--waas-canvas) var(--waas-wallpaper, url('/images/wallpaper-light.svg')) center /
-    cover fixed;
+  background-color: var(--waas-canvas);
+  background-image: var(--waas-wallpaper, url('/images/wallpaper-light.svg'));
+  background-position: var(--waas-wallpaper-position, center);
+  background-size: var(--waas-wallpaper-size, cover);
+  background-attachment: fixed;
 }
 .dark .app-background {
   background-image: var(--waas-wallpaper, url('/images/wallpaper-dark.svg'));
@@ -46,6 +51,16 @@ body {
    wallpaper is too contrasted to carry it. */
 @utility wallpaper-note {
   @apply w-fit rounded-control bg-surface px-3 py-2 text-muted;
+}
+
+/* Text the portal's own wallpaper carries with no card (a page title, the
+   gauges, a folder): under another wallpaper it gets the surface of a note,
+   --waas-wallpaper-surface (lib/branding.ts). A shadow spreads it, so that
+   nothing moves and nothing shows without it. */
+@utility wallpaper-text {
+  border-radius: var(--waas-radius-control);
+  background-color: var(--waas-wallpaper-surface, transparent);
+  box-shadow: 0 0 0 0.375rem var(--waas-wallpaper-surface, transparent);
 }
 
 /* Shared pieces. Utilities, not constants: a size or spacing class next to

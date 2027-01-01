@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import tokens from '@/tokens.css?raw';
 import service from '../../../api-server/internal/service/branding_service.go?raw';
-import { DEFAULT_BRANDING } from './branding';
+import { DEFAULT_BRANDING, VEIL, WALLPAPER_MODES, WALLPAPER_PATTERNS } from './branding';
 import {
+  CANVAS_SWATCHES,
+  canvasOf,
   formOf,
   imageIssue,
   issuesOf,
@@ -11,6 +13,7 @@ import {
   NEW_LINK,
   presetOf,
   PRESETS,
+  sentImages,
   settingsOf,
   settingsOver,
   shownImages,
@@ -18,10 +21,13 @@ import {
   TEXT_LIMITS,
   textAccepted,
   urlAccepted,
+  WALLPAPER_SWATCHES,
+  withCanvas,
   withoutImage,
   withPreset,
   withPrimary,
   withTint,
+  withWallpaperMode,
   type PickedImages,
 } from './appearance';
 
@@ -81,6 +87,24 @@ describe('images', () => {
     expect({ min: Number(min), max: Number(max) }).toEqual(LOGO_HEIGHT);
   });
 
+  it('has the wallpaper modes, patterns and veil of the server', () => {
+    const values = (field: string) =>
+      [
+        ...new RegExp(`brandingOneOf\\("${field}", [\\w.]+, ""((?:, "\\w+")+)\\)`)
+          .exec(service)![1]
+          .matchAll(/"(\w+)"/g),
+      ].map(([, value]) => value);
+    expect(WALLPAPER_MODES).toEqual(values('wallpaper.mode'));
+    expect(WALLPAPER_PATTERNS).toEqual(values('wallpaper.pattern'));
+    const [, min, max] = /Veil < (\d+) \|\| w\.Veil > (\d+)/.exec(service)!;
+    expect(VEIL).toEqual({
+      min: Number(min),
+      max: Number(max),
+      own: constant('brandingDefaultVeil'),
+    });
+    expect(DEFAULT_BRANDING.wallpaper.veil).toBe(VEIL.own);
+  });
+
   const stored = {
     ...DEFAULT_BRANDING,
     images: { 'logo-light': '/api/v1/branding/images/logo-light?v=1' },
@@ -98,6 +122,37 @@ describe('images', () => {
       'logo-light': null,
     });
     expect(withoutImage(stored, { favicon: pick('blob:x/2') }, 'favicon')).toEqual({});
+  });
+});
+
+describe('the images a save sends', () => {
+  const file = { file: new File([], 'a.png'), url: 'blob:http://localhost/1' };
+  const picked: PickedImages = {
+    'logo-dark': file,
+    'wallpaper-light': file,
+    'wallpaper-dark': null,
+    'login-visual': file,
+  };
+  const { login, wallpaper } = DEFAULT_BRANDING;
+
+  it('keeps back a file picked for a mode that is not the chosen one', () => {
+    // A removal goes whatever the mode, and so does what has no mode.
+    expect(sentImages({ login, wallpaper }, picked)).toEqual({
+      'logo-dark': file,
+      'wallpaper-dark': null,
+    });
+    expect(
+      sentImages({ login: { ...login, visual: 'image' }, wallpaper }, { 'login-visual': null }),
+    ).toEqual({ 'login-visual': null });
+  });
+
+  it('sends it once its mode is chosen', () => {
+    expect(
+      sentImages(
+        { login: { ...login, visual: 'image' }, wallpaper: { ...wallpaper, mode: 'image' } },
+        picked,
+      ),
+    ).toEqual(picked);
   });
 });
 
@@ -147,6 +202,23 @@ describe('what the server would refuse', () => {
     ['over\u202eride', false],
   ])('text %j: %j', (value, accepted) => {
     expect(textAccepted(value)).toBe(accepted);
+  });
+
+  it('asks for the color of a wallpaper that paints one, and offers one with the mode', () => {
+    const { wallpaper } = form();
+    expect(issuesOf(form({ wallpaper: { ...wallpaper, mode: 'color' } }))).toEqual([
+      { tab: 'portal', problem: 'wallpaperColor' },
+    ]);
+    // Another mode does without, as the server does.
+    expect(issuesOf(form({ wallpaper: { ...wallpaper, mode: 'motif', color: '' } }))).toEqual([]);
+
+    const colored = withWallpaperMode(wallpaper, 'color');
+    expect(colored).toEqual({ ...wallpaper, mode: 'color', color: WALLPAPER_SWATCHES[0][1] });
+    expect(issuesOf(form({ wallpaper: colored }))).toEqual([]);
+    // A color already chosen comes back with the mode.
+    const kept = withWallpaperMode({ ...wallpaper, color: '#123456' }, 'color');
+    expect(kept.color).toBe('#123456');
+    expect(withWallpaperMode(kept, 'none')).toEqual({ ...kept, mode: 'none' });
   });
 
   it('names what holds a save back, and where', () => {
@@ -341,5 +413,24 @@ describe('colors', () => {
     expect(tint.light['on-tint']).toBeUndefined();
     expect(tint.light['on-primary']).toBe('#ffee00');
     expect(tint.dark.tint).toBe('#c8bcf5');
+  });
+});
+
+describe('the page background', () => {
+  it('is the canvas color of the light theme, and the portal’s own is no color', () => {
+    const colors = { light: { primary: '#ff6b3d' }, dark: { canvas: '#101010' } };
+    expect(canvasOf(colors)).toBe(CANVAS_SWATCHES[0][1]);
+    const pale = withCanvas(colors, '#F4F4F6');
+    expect(pale).toEqual({
+      light: { primary: '#ff6b3d', canvas: '#f4f4f6' },
+      // The dark theme keeps its own.
+      dark: { canvas: '#101010' },
+    });
+    expect(canvasOf(pale)).toBe('#f4f4f6');
+    expect(withCanvas(pale, CANVAS_SWATCHES[0][1])).toEqual(colors);
+  });
+
+  it('offers the canvas of tokens.css first', () => {
+    expect(/--waas-canvas: (#[0-9a-f]{6});/.exec(tokens)?.[1]).toBe(CANVAS_SWATCHES[0][1]);
   });
 });

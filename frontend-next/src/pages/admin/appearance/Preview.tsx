@@ -12,7 +12,11 @@ import {
   DEFAULT_BRANDING,
   footerLinks,
   linkHref,
+  WALLPAPER,
+  WALLPAPER_POSITION,
+  WALLPAPER_SIZE,
 } from '@/lib/branding';
+import { LoginVisual } from '@/pages/LoginPage';
 import { useAuthStore } from '@/stores/authStore';
 import type { Branding } from '@/types';
 
@@ -68,7 +72,7 @@ export function AppearancePreview({
   );
   const favicon = brandingImage(branding, 'favicon');
   const signedIn = view === 'portal';
-  const centered = branding.login.layout === 'centered';
+  const { layout } = branding.login;
 
   return (
     <div
@@ -88,7 +92,7 @@ export function AppearancePreview({
       <div ref={frame} style={{ height: HEIGHT * scale }} className="overflow-hidden">
         <div
           inert
-          className={`theme-scope flex origin-top-left flex-col bg-canvas bg-cover bg-center text-ink ${
+          className={`theme-scope flex origin-top-left flex-col bg-canvas text-ink ${
             dark ? 'dark' : ''
           }`}
           style={
@@ -97,7 +101,10 @@ export function AppearancePreview({
               width: WIDTH,
               height: HEIGHT,
               transform: `scale(${scale})`,
-              backgroundImage: vars['--waas-wallpaper'] ?? `url("/images/wallpaper-${theme}.svg")`,
+              // As .app-background paints it, in the theme of the drawing.
+              backgroundImage: vars[WALLPAPER] ?? `url("/images/wallpaper-${theme}.svg")`,
+              backgroundSize: vars[WALLPAPER_SIZE] ?? 'cover',
+              backgroundPosition: vars[WALLPAPER_POSITION] ?? 'center',
             } as CSSProperties
           }
         >
@@ -105,16 +112,10 @@ export function AppearancePreview({
           {view === 'login' ? (
             <div
               className={`relative flex flex-1 items-center overflow-hidden px-14 ${
-                centered ? 'justify-center' : ''
+                layout === 'centered' ? 'justify-center' : layout === 'left' ? 'justify-end' : ''
               }`}
             >
-              <div
-                className={`absolute top-1/2 aspect-[8/5] -translate-y-1/2 overflow-hidden rounded-card bg-[url('/images/wallpaper-dark.svg')] bg-cover shadow-card ${
-                  centered ? 'left-1/2 w-[86%] -translate-x-1/2' : 'left-[572px] w-[72%]'
-                }`}
-              >
-                <img src="/images/desktop.svg" alt="" />
-              </div>
+              <LoginVisual login={branding.login} image={brandingImage(branding, 'login-visual')} />
               <div className="panel relative w-[430px] space-y-6 p-9">
                 {logo('h-9')}
                 <div className="space-y-2">
@@ -149,8 +150,8 @@ export function AppearancePreview({
                 <span className="ml-auto">{user && <Avatar user={user} />}</span>
               </div>
               <div className="flex-1 overflow-hidden px-10 py-8">
-                <div className="mb-6 flex items-center justify-between gap-4">
-                  <p className="panel px-4 py-2 text-3xl font-bold">{t('portal.title')}</p>
+                <div className="wallpaper-text mb-6 flex items-center justify-between gap-4">
+                  <p className="text-3xl font-bold">{t('portal.title')}</p>
                   <span className="btn-outline py-2">+ {t('portal.newWorkspace')}</span>
                 </div>
                 {/* Cards without a workspace: their colors and corners only. */}

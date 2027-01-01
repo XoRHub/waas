@@ -4,30 +4,67 @@ import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { BrandLogo } from '@/components/BrandLogo';
 import { useAuthProviders, useBranding, useLogin } from '@/hooks/useApi';
+import { brandingImage } from '@/lib/branding';
 import { useAuthStore } from '@/stores/authStore';
 import { isUnauthorized } from '@/stores/toastStore';
+import type { Branding } from '@/types';
 
-// The one panel every state of the page shows. On wide screens a drawn
-// desktop sits next to it and runs off the right edge, or behind it when
-// the admin chose the centered layout. Their texts replace ours.
+// Where the drawn desktop sits for each layout: past the panel, running off
+// the edge of the screen, or behind a panel in the middle.
+const DESKTOP_PLACE: Record<string, string> = {
+  left: 'right-[572px] w-[72%]',
+  centered: 'left-1/2 w-[min(1180px,86%)] -translate-x-1/2',
+};
+
+/** What goes with the sign-in panel, the same on the page and in the
+ * preview of the appearance screen: the admin's image or the secondary
+ * color over the whole page, or the drawn desktop, which is also what shows
+ * while no image is uploaded. `desktopClass`: when the desktop shows. */
+export function LoginVisual({
+  login,
+  image,
+  desktopClass = '',
+}: {
+  login: Branding['login'];
+  image?: string;
+  desktopClass?: string;
+}) {
+  if (login.visual === 'plain') return <div aria-hidden className="absolute inset-0 bg-tint" />;
+  if (login.visual === 'image' && image) {
+    return <img src={image} alt="" className="absolute inset-0 size-full object-cover" />;
+  }
+  return (
+    <div
+      aria-hidden
+      className={`absolute top-1/2 aspect-[8/5] -translate-y-1/2 overflow-hidden rounded-card bg-[url('/images/wallpaper-dark.svg')] bg-cover shadow-card ${
+        DESKTOP_PLACE[login.layout] ?? 'left-[572px] w-[72%]'
+      } ${desktopClass}`}
+    >
+      <img src="/images/desktop.svg" alt="" />
+    </div>
+  );
+}
+
+// The one panel every state of the page shows. On wide screens it stands
+// on the side the admin chose, or in the middle, with the drawn desktop
+// next to it or behind it. Their texts replace ours.
 function LoginPanel({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const { layout, title, subtitle } = useBranding().login;
-  const centered = layout === 'centered';
+  const branding = useBranding();
+  const { layout, title, subtitle } = branding.login;
   return (
     <div
       className={`relative flex flex-1 items-center justify-center overflow-hidden px-4 py-8 ${
-        centered ? '' : 'lg:justify-start lg:px-14'
+        layout === 'centered'
+          ? ''
+          : `lg:px-14 ${layout === 'left' ? 'lg:justify-end' : 'lg:justify-start'}`
       }`}
     >
-      <div
-        aria-hidden
-        className={`absolute top-1/2 hidden aspect-[8/5] -translate-y-1/2 overflow-hidden rounded-card bg-[url('/images/wallpaper-dark.svg')] bg-cover shadow-card lg:block ${
-          centered ? 'left-1/2 w-[min(1180px,86%)] -translate-x-1/2' : 'left-[572px] w-[72vw]'
-        }`}
-      >
-        <img src="/images/desktop.svg" alt="" />
-      </div>
+      <LoginVisual
+        login={branding.login}
+        image={brandingImage(branding, 'login-visual')}
+        desktopClass="hidden lg:block"
+      />
       <div className="panel relative w-full max-w-[430px] space-y-6 p-6 sm:p-9">
         <BrandLogo className="h-9" />
         <div className="space-y-2">

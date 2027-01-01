@@ -529,7 +529,7 @@ export function FolderedGrid<T extends { id: string }>({
               type="button"
               aria-expanded={open}
               onClick={() => setCollapsed((c) => ({ ...c, [folder]: open }))}
-              className="focus-ring mb-2 flex min-h-11 items-center gap-2.5 rounded-control pr-2.5 text-ink"
+              className="focus-ring wallpaper-text mb-2 flex min-h-11 items-center gap-2.5 pr-2.5 text-ink"
             >
               <Icon
                 name="chevron"

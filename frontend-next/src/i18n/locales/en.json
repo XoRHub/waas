@@ -595,8 +595,16 @@
         "mint": "Mint",
         "softYellow": "Soft yellow",
         "peach": "Peach",
-        "prune": "Prune"
+        "prune": "Prune",
+        "skyBlue": "Sky blue",
+        "white": "White",
+        "pearl": "Pearl grey",
+        "paleLilac": "Pale lilac",
+        "paleMint": "Pale mint",
+        "palePeach": "Pale peach"
       },
+      "canvas": "Page background",
+      "canvasHint": "In the light theme. Pale shades only, to keep the text readable. The WaaS wallpaper covers it: it shows with the other wallpapers.",
       "corners": "Corners",
       "cornerStyles": {
         "square": "Sharp",
@@ -606,12 +614,44 @@
       "layout": "Layout",
       "layouts": {
         "split": "Picture on the right",
+        "left": "Picture on the left",
         "centered": "Form in the center"
       },
+      "visual": "Picture",
+      "visuals": {
+        "desktop": "Desktops",
+        "image": "Your image",
+        "plain": "Plain color"
+      },
+      "visualHint": "The desktops only show on a wide screen. Your image or the plain color, which is the secondary color, cover the whole page.",
+      "visualImage": "Image",
+      "visualImageHint": "PNG, JPEG or WebP, 5 MiB at most. A wide photo, with no important text in the middle. Without an image, the desktops stay.",
       "texts": "Texts",
       "textsHint": "Left empty, those of WaaS show, in each user's language.",
       "wallpaper": "Wallpaper",
-      "wallpaperHint": "PNG, JPEG or WebP, 5 MiB at most per image. Visible across the portal, except on open desktops. Without an image for a theme, the WaaS wallpaper of that theme stays.",
+      "wallpaperHint": "Visible across the portal, except on open desktops, and on the sign-in page when its picture is your image or the plain color.",
+      "wallpaperModes": {
+        "waas": "WaaS",
+        "none": "None",
+        "motif": "Pattern",
+        "color": "Color",
+        "image": "Your image"
+      },
+      "pattern": "Pattern",
+      "patterns": {
+        "plis": "Folds",
+        "w": "W",
+        "windows": "Windows"
+      },
+      "patternHint": "Drawn in the secondary color, fainter in the dark theme.",
+      "wallpaperColor": "Wallpaper color",
+      "wallpaperColorOther": "Other wallpaper color",
+      "wallpaperColorHint": "Mixed with the page background, to keep the text readable: fainter in the dark theme.",
+      "wallpaperImage": "Image",
+      "wallpaperImageHint": "PNG, JPEG or WebP, 5 MiB at most per image. Without an image for a theme, the WaaS wallpaper of that theme stays.",
+      "veil": "Veil",
+      "veilHint": "The share of the page background laid over the image. The stronger it is, the easier the text is to read.",
+      "percent": "{{value}}%",
       "announcement": "Announcement",
       "announcementHint": "One line at the top of the portal, for a maintenance for example. Empty: nothing shows.",
       "announcementPlaceholder": "Maintenance on Saturday from 8 to 10 am.",
@@ -634,7 +674,8 @@
       "issues": {
         "characters": "{{field}}: the characters < and >, control and invisible characters are not accepted.",
         "linkLabel": "{{field}}: an address needs a label.",
-        "linkUrl": "{{field}}: the address is not accepted."
+        "linkUrl": "{{field}}: the address is not accepted.",
+        "wallpaperColor": "Wallpaper: pick a color."
       },
       "slots": {
         "logo-light": "logo for light backgrounds",

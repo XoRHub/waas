@@ -4,8 +4,8 @@ import { useVersion } from '@/hooks/useApi';
  * Out of the flow: its late arrival moves nothing. Never wider than the logo.
  * Signed-in pages only. `named` when the logo above is not the product's
  * own: the number alone would read as the organization's. That logo may be
- * narrower than the text, which then starts at its left edge and widens the
- * parent (a column) without making it taller: what follows keeps clear. */
+ * narrower than the text, which the parent (a column) then centers under it,
+ * widening without getting taller: what follows keeps clear. */
 export function ProductVersion({ named = false }: { named?: boolean }) {
   const version = useVersion().data?.data.version;
   if (!version) return null;

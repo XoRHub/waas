@@ -43,7 +43,9 @@ export function PortalHeader({
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-9 gap-y-4 border-b border-line bg-surface px-5 py-4 md:px-10 lg:justify-start">
-      <div className="relative flex shrink-0 flex-col items-start">
+      <div
+        className={`relative flex shrink-0 flex-col ${uploadedLogo ? 'items-center' : 'items-start'}`}
+      >
         <button
           type="button"
           onClick={() => onSelect('workspaces')}

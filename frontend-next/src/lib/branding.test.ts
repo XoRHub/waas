@@ -14,6 +14,7 @@ import {
   footerLinks,
   linkHref,
   normalizeBranding,
+  patternImage,
   readableOn,
   storeBranding,
   storedBranding,
@@ -141,6 +142,15 @@ describe('variables', () => {
         isDark,
       );
       expect(own['--waas-switch-knob']).toBe(value(css, 'on-primary'));
+      // The pattern is drawn in the tint, which both themes share.
+      const motif = brandingVars(
+        branding({ wallpaper: { ...DEFAULT_BRANDING.wallpaper, mode: 'motif' } }),
+        isDark,
+      );
+      expect(value(css, 'tint')).toBe(isDark ? '' : value(light, 'tint'));
+      expect(decodeURIComponent(motif['--waas-wallpaper'])).toContain(
+        `fill="${value(light, 'tint')}"`,
+      );
     }
   });
 
@@ -157,12 +167,95 @@ describe('variables', () => {
     expect(brandingVars(branding({ cornerStyle }), false)).toEqual({});
   });
 
-  it('shows the wallpaper of the theme, the portal’s own without one', () => {
+  const wallpaper = (overrides: Partial<Branding['wallpaper']>) => ({
+    ...DEFAULT_BRANDING.wallpaper,
+    ...overrides,
+  });
+  const drawn = (vars: Record<string, string>) =>
+    decodeURIComponent(vars['--waas-wallpaper'] ?? '');
+  // Under the text that sits on a wallpaper that is not the portal's own.
+  const surface = { '--waas-wallpaper-surface': 'var(--waas-surface)' };
+
+  it('shows an uploaded wallpaper in the image mode only, under the veil', () => {
     const images = { 'wallpaper-light': image('wallpaper-light') };
-    expect(brandingVars(branding({ images }), false)).toEqual({
-      '--waas-wallpaper': `url("${image('wallpaper-light')}")`,
+    // Uploaded, then another mode chosen: kept, not shown.
+    expect(brandingVars(branding({ images }), false)).toEqual({});
+    const veiled = (veil: number) =>
+      brandingVars(branding({ images, wallpaper: wallpaper({ mode: 'image', veil }) }), false)[
+        '--waas-wallpaper'
+      ];
+    const over = (percent: number) =>
+      `color-mix(in srgb, var(--waas-canvas) ${percent}%, transparent)`;
+    expect(
+      brandingVars(branding({ images, wallpaper: wallpaper({ mode: 'image' }) }), false),
+    ).toMatchObject(surface);
+    expect(veiled(60)).toBe(
+      `linear-gradient(${over(60)}, ${over(60)}), url("${image('wallpaper-light')}")`,
+    );
+    // Out of the server's range, or not a number: its default.
+    for (const veil of [0, 59, 96, 80.5, '80);x' as unknown as number]) {
+      expect(veiled(veil)).toContain(over(75));
+    }
+    // No image for the dark theme: the portal's own there.
+    expect(
+      brandingVars(branding({ images, wallpaper: wallpaper({ mode: 'image' }) }), true),
+    ).toEqual({});
+  });
+
+  it('paints no wallpaper, or a color mixed with the page background', () => {
+    expect(brandingVars(branding({ wallpaper: wallpaper({ mode: 'none' }) }), true)).toEqual({
+      '--waas-wallpaper': 'none',
+      ...surface,
     });
-    expect(brandingVars(branding({ images }), true)).toEqual({});
+    const colored = (dark: boolean, color = '#c8bcf5') =>
+      brandingVars(branding({ wallpaper: wallpaper({ mode: 'color', color }) }), dark);
+    const mixed = (percent: number) =>
+      `color-mix(in srgb, #c8bcf5 ${percent}%, var(--waas-canvas))`;
+    expect(colored(false)).toEqual({
+      '--waas-wallpaper': `linear-gradient(${mixed(45)}, ${mixed(45)})`,
+      ...surface,
+    });
+    expect(colored(true)['--waas-wallpaper']).toContain(mixed(22));
+    // Not a color: the portal's own wallpaper, and nothing of it in a style.
+    expect(colored(false, '')).toEqual({});
+    expect(colored(false, 'red);background:url(//evil')).toEqual({});
+    // A color set while another mode is chosen is kept, not painted.
+    expect(brandingVars(branding({ wallpaper: wallpaper({ color: '#c8bcf5' }) }), false)).toEqual(
+      {},
+    );
+  });
+
+  it('draws the pattern in the secondary color of the theme', () => {
+    const motif = (pattern: string, dark = false, colors: Branding['colors'] = {}) =>
+      brandingVars(branding({ colors, wallpaper: wallpaper({ mode: 'motif', pattern }) }), dark);
+    // The first covers the screen, as the portal's own wallpaper does.
+    const plis = motif('plis');
+    expect(plis).toEqual({ '--waas-wallpaper': plis['--waas-wallpaper'], ...surface });
+    expect(drawn(plis)).toContain(
+      '<g opacity="0.8"><path d="M0 0H190L70 170L0 110Z" fill="#d6f0dd"',
+    );
+    expect(drawn(motif('plis', true))).toContain('<g opacity="0.22">');
+    // The others repeat from the corner.
+    const w = motif('w', false, { light: { tint: '#ffe08a' } });
+    expect(w).toMatchObject({
+      '--waas-tint': '#ffe08a',
+      '--waas-wallpaper-size': 'auto',
+      '--waas-wallpaper-position': '0 0',
+    });
+    expect(drawn(w)).toContain('width="180" height="96"');
+    expect(drawn(w)).toContain('stroke="#ffe08a"');
+    expect(drawn(motif('windows'))).toContain('<rect x="18" y="22"');
+    // One this version does not know: the first; a tint that is no color: the portal's.
+    expect(motif('toString')).toEqual(plis);
+    expect(motif('plis', false, { light: { tint: '"/><script>' } })).toEqual(plis);
+  });
+
+  it('draws a pattern with nothing but a #rrggbb color in it', () => {
+    const svg = decodeURIComponent(patternImage('w', '#fff"/><script>alert(1)</script>'));
+    expect(svg).not.toContain('script');
+    expect(svg).toMatch(/^url\("data:image\/svg\+xml,<svg [^>]+><g opacity="1"><\/g><\/svg>"\)$/);
+    // The address holds no quote nor parenthesis of its own.
+    expect(patternImage('windows', '#abcdef').slice(5, -2)).not.toMatch(/["()]/);
   });
 
   it('applies to an element, and takes back what the previous one set', () => {
@@ -171,6 +264,7 @@ describe('variables', () => {
     const before = branding({
       colors: { dark: { surface: '#101010' } },
       cornerStyle: 'round',
+      wallpaper: { mode: 'image', pattern: 'w', color: '', veil: 80 },
       images: { 'wallpaper-dark': image('wallpaper-dark') },
     });
     applyBrandingStyle(element, before, true);
@@ -183,7 +277,18 @@ describe('variables', () => {
     expect(element.style.getPropertyValue('--waas-wallpaper')).toBe('');
     expect(element.style.getPropertyValue('--waas-radius-chip')).toBe('22px');
 
+    applyBrandingStyle(
+      element,
+      { ...before, wallpaper: { ...before.wallpaper, mode: 'motif' } },
+      true,
+    );
+    expect(element.style.getPropertyValue('--waas-wallpaper-size')).toBe('auto');
+    expect(element.style.getPropertyValue('--waas-wallpaper-surface')).toBe('var(--waas-surface)');
+
     applyBrandingStyle(element, DEFAULT_BRANDING, false);
+    expect(element.style.getPropertyValue('--waas-wallpaper-size')).toBe('');
+    expect(element.style.getPropertyValue('--waas-wallpaper-position')).toBe('');
+    expect(element.style.getPropertyValue('--waas-wallpaper-surface')).toBe('');
     expect(element.style.getPropertyValue('--waas-radius-chip')).toBe('');
     // Not ours: left alone.
     expect(element.style.getPropertyValue('--waas-ok')).toBe('#00ff00');
