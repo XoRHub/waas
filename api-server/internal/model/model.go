@@ -54,17 +54,16 @@ type WorkspaceConnectionPrefs struct {
 
 // User is a platform account (local auth).
 type User struct {
-	ID            string     `json:"id"`
-	Username      string     `json:"username"`
-	DisplayName   string     `json:"displayName,omitempty"`
-	Email         string     `json:"email,omitempty"`
-	PasswordHash  string     `json:"-"`
-	Role          auth.Role  `json:"role"`
-	Active        bool       `json:"active"`
-	MaxWorkspaces int        `json:"maxWorkspaces"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
-	LastLoginAt   *time.Time `json:"lastLoginAt,omitempty"`
+	ID           string     `json:"id"`
+	Username     string     `json:"username"`
+	DisplayName  string     `json:"displayName,omitempty"`
+	Email        string     `json:"email,omitempty"`
+	PasswordHash string     `json:"-"`
+	Role         auth.Role  `json:"role"`
+	Active       bool       `json:"active"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
+	LastLoginAt  *time.Time `json:"lastLoginAt,omitempty"`
 	// TokensValidAfter, when set, is the lower bound on the issue time
 	// (JWT "iat") of acceptable access/stream tokens: the auth middleware
 	// rejects any token issued before it. Stamped to "now" on logout,

@@ -435,7 +435,7 @@ func TestAdminFloorSurvivesConcurrentDemotions(t *testing.T) {
 
 // SyncOIDCLogin writes what the IdP owns and nothing else: the SSO login
 // holds a copy read before the IdP round-trip, so anything saved since
-// (password reset, preferences, quota) must survive it.
+// (password reset, preferences) must survive it.
 func TestSyncOIDCLogin(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, db *database.DB) {
 		repo := NewSQLUserRepository(db)
@@ -443,7 +443,7 @@ func TestSyncOIDCLogin(t *testing.T) {
 		created := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 		u := &model.User{
 			ID: "u1", Username: "alice", Email: "old@example.com", PasswordHash: "argon2:x", Role: auth.RoleUser, Active: true,
-			MaxWorkspaces: 4, Groups: []string{"old"}, Preferences: model.UserPreferences{Theme: "dark"},
+			Groups: []string{"old"}, Preferences: model.UserPreferences{Theme: "dark"},
 			OIDCSubject: "sub-1", CreatedAt: created, UpdatedAt: created,
 		}
 		if err := repo.Create(ctx, u); err != nil {
@@ -463,7 +463,7 @@ func TestSyncOIDCLogin(t *testing.T) {
 		if got.LastLoginAt == nil || !got.LastLoginAt.Equal(at) || !got.UpdatedAt.Equal(at) {
 			t.Fatalf("login not stamped: last=%v updated=%v", got.LastLoginAt, got.UpdatedAt)
 		}
-		if got.PasswordHash != "argon2:x" || got.Preferences.Theme != "dark" || got.MaxWorkspaces != 4 || got.OIDCSubject != "sub-1" {
+		if got.PasswordHash != "argon2:x" || got.Preferences.Theme != "dark" || got.OIDCSubject != "sub-1" {
 			t.Fatalf("columns the IdP does not own were touched: %+v", got)
 		}
 

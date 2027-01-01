@@ -25,8 +25,6 @@ import (
 	"github.com/xorhub/waas/shared/auth"
 )
 
-const defaultMaxWorkspaces = 3
-
 // Keep the remap list sane.
 const maxKeyRemap = 64
 
@@ -80,11 +78,10 @@ func (s *UserService) WithLocalLoginDisabled(disabled bool) *UserService {
 
 // CreateUserInput is the admin-facing account creation payload.
 type CreateUserInput struct {
-	Username      string    `json:"username"`
-	Email         string    `json:"email"`
-	Password      string    `json:"password"`
-	Role          auth.Role `json:"role"`
-	MaxWorkspaces int       `json:"maxWorkspaces"`
+	Username string    `json:"username"`
+	Email    string    `json:"email"`
+	Password string    `json:"password"`
+	Role     auth.Role `json:"role"`
 	// Groups seeds the IdP group mirror at creation (drives policy
 	// matching). Overwritten by the IdP claim at the first OIDC login when
 	// SSO is enabled; empty = only subjects-less policies match (the
@@ -94,11 +91,10 @@ type CreateUserInput struct {
 
 // UpdateUserInput carries optional field updates (nil = unchanged).
 type UpdateUserInput struct {
-	Email         *string    `json:"email"`
-	Password      *string    `json:"password"`
-	Role          *auth.Role `json:"role"`
-	Active        *bool      `json:"active"`
-	MaxWorkspaces *int       `json:"maxWorkspaces"`
+	Email    *string    `json:"email"`
+	Password *string    `json:"password"`
+	Role     *auth.Role `json:"role"`
+	Active   *bool      `json:"active"`
 	// Groups overrides the IdP group mirror. Temporary admin
 	// affordance until OIDC login syncs it from the IdP.
 	Groups *[]string `json:"groups"`
@@ -113,9 +109,6 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 	}
 	if in.Role != auth.RoleAdmin && in.Role != auth.RoleUser {
 		return nil, apierror.BadRequest("role must be admin or user")
-	}
-	if in.MaxWorkspaces <= 0 {
-		in.MaxWorkspaces = defaultMaxWorkspaces
 	}
 	groups, err := normalizeGroups(in.Groups)
 	if err != nil {
@@ -139,16 +132,15 @@ func (s *UserService) Create(ctx context.Context, actor Actor, in CreateUserInpu
 	}
 	now := time.Now().UTC()
 	user := &model.User{
-		ID:            uuid.NewString(),
-		Username:      in.Username,
-		Email:         in.Email,
-		PasswordHash:  hash,
-		Role:          in.Role,
-		Active:        true,
-		MaxWorkspaces: in.MaxWorkspaces,
-		Groups:        groups,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:           uuid.NewString(),
+		Username:     in.Username,
+		Email:        in.Email,
+		PasswordHash: hash,
+		Role:         in.Role,
+		Active:       true,
+		Groups:       groups,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
 	if err := s.users.Create(ctx, user); err != nil {
 		if errors.Is(err, repository.ErrDuplicate) {
@@ -281,12 +273,6 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 			return nil, false, errLastAdmin()
 		}
 	}
-	if in.MaxWorkspaces != nil {
-		if *in.MaxWorkspaces != user.MaxWorkspaces {
-			changes = append(changes, fmt.Sprintf("maxWorkspaces=%d->%d", user.MaxWorkspaces, *in.MaxWorkspaces))
-		}
-		user.MaxWorkspaces = *in.MaxWorkspaces
-	}
 	if in.Groups != nil {
 		groups, err := normalizeGroups(*in.Groups)
 		if err != nil {
@@ -342,7 +328,7 @@ func (s *UserService) Update(ctx context.Context, actor Actor, id string, in Upd
 }
 
 // UpdateProfileInput is the self-service subset of a user record (nil =
-// unchanged). Username, role, groups and quotas stay admin/OIDC-owned.
+// unchanged). Username, role and groups stay admin/OIDC-owned.
 type UpdateProfileInput struct {
 	DisplayName *string                `json:"displayName"`
 	Email       *string                `json:"email"`

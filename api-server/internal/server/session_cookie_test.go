@@ -282,10 +282,10 @@ func TestAdminSelfEditExpiresTheSessionCookie(t *testing.T) {
 	}
 
 	// An edit that revokes nothing must not touch the session — the
-	// control that keeps this from signing an admin out for a quota bump.
+	// control that keeps this from signing an admin out for an email edit.
 	if rec := withCookieJSON(t, h, http.MethodPatch, "/api/v1/users/"+self, c,
-		map[string]any{"maxWorkspaces": 7}); rec.Code != http.StatusOK {
-		t.Fatalf("quota edit: expected 200, got %d: %s", rec.Code, rec.Body)
+		map[string]any{"email": "admin@example.com"}); rec.Code != http.StatusOK {
+		t.Fatalf("email edit: expected 200, got %d: %s", rec.Code, rec.Body)
 	} else if got := sessionCookieOf(rec); got != nil {
 		t.Fatalf("a non-revoking edit must not touch the cookie, got %+v", got)
 	} else if h := rec.Header().Get("X-Waas-Session-Ended"); h != "" {

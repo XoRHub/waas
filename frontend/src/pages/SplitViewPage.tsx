@@ -51,6 +51,8 @@ function splitLeaf(node: PaneNode, leafId: number, dir: 'row' | 'col'): PaneNode
   return { ...node, a: splitLeaf(node.a, leafId, dir), b: splitLeaf(node.b, leafId, dir) };
 }
 
+const firstLeaf = (node: PaneNode): LeafNode => (node.type === 'leaf' ? node : firstLeaf(node.a));
+
 // closeLeaf removes the leaf and promotes its sibling.
 function closeLeaf(node: PaneNode, leafId: number): PaneNode | null {
   if (node.type === 'leaf') {
@@ -265,11 +267,14 @@ export function SplitViewPage() {
   // The pane whose desktop has the keyboard. Polled: no event tells this
   // page that the focus went from the iframe of a client to another one.
   const [typing, setTyping] = useState<string>();
+  // Outlives `typing`: pressing a button of a bar takes the focus.
+  const lastTyped = useRef<number>(undefined);
   useEffect(() => {
-    const timer = setInterval(
-      () => setTyping(document.activeElement?.closest<HTMLElement>('[data-pane]')?.dataset.pane),
-      250,
-    );
+    const timer = setInterval(() => {
+      const pane = document.activeElement?.closest<HTMLElement>('[data-pane]')?.dataset.pane;
+      if (pane) lastTyped.current = Number(pane);
+      setTyping(pane);
+    }, 250);
     return () => clearInterval(timer);
   }, []);
 
@@ -317,7 +322,23 @@ export function SplitViewPage() {
     const close = () => setRoot((r) => closeLeaf(r, leafId) ?? newLeaf());
     const parent = dividers.find(({ split: { a, b } }) => a.id === leafId || b.id === leafId);
     if (!parent) return close();
-    move(leafId, parent.split.dir, parent.split.a.id === leafId ? -1 : 1, close);
+    const { a, b } = parent.split;
+    const next = firstLeaf(a.id === leafId ? b : a).id;
+    // The button goes with its pane: a connected one gets the keyboard, the one
+    // last typed in first, or the keys would go to another machine.
+    const target = [lastTyped.current, next, ...leaves.map(({ leaf }) => leaf.id)].find(
+      (id) =>
+        id !== undefined && id !== leafId && states[id] === 'connected' && handles.current.has(id),
+    );
+    if (target !== undefined) {
+      lastAsked.current = target;
+      handles.current.get(target)?.focusDesktop();
+    } else {
+      if (lastAsked.current === leafId) lastAsked.current = next;
+      // The pane may go later than this: a connect in between must find the focus free.
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+    move(leafId, parent.split.dir, a.id === leafId ? -1 : 1, close);
   };
   const onPick = (leafId: number, workspaceId: string) => {
     setRoot((r) => setLeafWorkspace(r, leafId, workspaceId));
