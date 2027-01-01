@@ -27,7 +27,13 @@ live in code.
   `groups` claim, overwritten at every SSO login, and admin editing
   (`PATCH /api/v1/users/{id}`), the only writer when OIDC is not
   configured. Groups are frozen per workspace at creation (annotation),
-  so a group change affects new workspaces only.
+  so a group change affects new workspaces only. The mirror and the
+  annotation are comma-joined: group names containing a comma are not
+  supported, admin editing refuses them (400) and the SSO login ignores
+  them (logged, the login goes on). A policy subject or an
+  `allowedGroups` entry naming a comma-separated part of such a name
+  no longer matches after the user's next SSO login: operators should
+  check theirs for such entries.
 
 ### SSO identity: subject binding, PKCE, nonce
 

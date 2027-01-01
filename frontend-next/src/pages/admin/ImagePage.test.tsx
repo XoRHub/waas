@@ -8,6 +8,7 @@ import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
+import { ApiError } from '@/lib/api';
 import { ImagePage, imagePath } from './ImagePage';
 
 // The skeleton the api-server generates from UpsertImageInput.
@@ -54,7 +55,8 @@ const apiMock = createApiMock({
   '/api/v1/meta/scaffold/workspaceimage': { scaffold },
   '/api/v1/admin/groups': ['devs', 'ops'],
 });
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   get api() {
     return apiMock.api;
   },
@@ -110,6 +112,8 @@ const mode = (name: string) =>
 const yamlEditor = () => screen.getByLabelText<HTMLTextAreaElement>(ip.yaml.label);
 const typeYaml = (text: string) => fireEvent.change(yamlEditor(), { target: { value: text } });
 const put = () => apiMock.api.put.mock.calls[0] as unknown as [string, Record<string, unknown>];
+// A creation: answered 409 when the name is taken.
+const post = () => apiMock.api.post.mock.calls[0] as unknown as [string, Record<string, unknown>];
 const reloadAsks = () => {
   const event = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(event);
@@ -130,6 +134,7 @@ const create = async (step = '') => {
 
 beforeEach(() => {
   apiMock.api.put.mockClear();
+  apiMock.api.post.mockClear();
   apiMock.route(IMAGES, [rich, single]);
   apiMock.route(TEMPLATES, templates);
   signIn({ username: 'admin', role: 'admin' });
@@ -757,7 +762,7 @@ describe('a new image', () => {
 
     await userEvent.click(createButton());
     await leftTo(LIST);
-    expect(put()).toEqual([
+    expect(post()).toEqual([
       `${IMAGES}/app`,
       {
         displayName: 'App',
@@ -774,7 +779,7 @@ describe('a new image', () => {
     await create('?step=check');
     await userEvent.click(createButton());
     await leftTo(`${LIST}/new?step=source`);
-    expect(apiMock.api.put).not.toHaveBeenCalled();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
   });
 
   it('does not write over an image of the same name', async () => {
@@ -785,10 +790,25 @@ describe('a new image', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       ip.nameTaken.replace('{{name}}', 'kasm'),
     );
-    expect(apiMock.api.put).not.toHaveBeenCalled();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
     // Said of what was typed then, not of what is typed since.
     typeYaml(yamlText({ name: 'kasm2' }));
     expect(screen.queryByText(ip.nameTaken.replace('{{name}}', 'kasm'))).toBeNull();
+  });
+
+  it('creates without replacing: a name taken since the list was read is said so', async () => {
+    apiMock.api.post.mockRejectedValueOnce(
+      new ApiError({ type: 'about:blank', title: 'Conflict', status: 409, detail: 'exists' }),
+    );
+    await create();
+    await mode('YAML');
+    typeYaml(yamlText({ name: 'late', displayName: 'Late', image: 'a:1', protocols: ['vnc'] }));
+    await userEvent.click(createButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      ip.nameTaken.replace('{{name}}', 'late'),
+    );
+    expect(address()).toBe(`${LIST}/new`);
+    expect(apiMock.api.put).not.toHaveBeenCalled();
   });
 
   it('cannot create before the list is read, and offers to read it again', async () => {
@@ -823,12 +843,12 @@ describe('a new image', () => {
     );
     await userEvent.click(createButton());
     expect(screen.getAllByText(new RegExp(ip.yaml.nameInvalid))).not.toHaveLength(0);
-    expect(apiMock.api.put).not.toHaveBeenCalled();
+    expect(apiMock.api.post).not.toHaveBeenCalled();
 
     typeYaml(yamlText({ ...shown, name: 'x', displayName: 'X', protocols: ['vnc'], image: 'a:1' }));
     await userEvent.click(createButton());
     await leftTo(LIST);
-    expect(put()).toEqual([
+    expect(post()).toEqual([
       `${IMAGES}/x`,
       { displayName: 'X', image: 'a:1', protocols: ['vnc'], enabled: true },
     ]);

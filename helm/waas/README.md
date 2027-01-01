@@ -278,7 +278,7 @@ table is a quick *what*.
 | apiServer.oidc.redirectURLSecretRef.key | string | `""` | Secret key. Defaults to `"redirect-url"`. |
 | apiServer.oidc.frontendURL | string | `"/"` | SPA origin for the post-login redirect (`"/"` when same-origin). |
 | apiServer.oidc.scopes | list | `["openid","profile","email"]` | OIDC scopes requested at login. Most IdPs ship groups in their default profile scope mapping. |
-| apiServer.oidc.groupsClaim | string | `"groups"` | Claim name carrying the IdP's groups. |
+| apiServer.oidc.groupsClaim | string | `"groups"` | Claim name carrying the IdP's groups. Group names containing a comma are not supported and are ignored. |
 | apiServer.oidc.linkClaim | string | `""` | Claim naming the existing local account to link at the first SSO login; empty disables linking. Must be administrator-set in the IdP, never user-editable. |
 | apiServer.oidc.adminGroups | list | `[]` | IdP groups granted the platform admin role (synced at every login). |
 | apiServer.oidc.providerName | string | `"OIDC"` | Display name of the SSO provider/button. |

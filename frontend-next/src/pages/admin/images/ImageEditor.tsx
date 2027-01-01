@@ -94,7 +94,7 @@ export function ImageEditor({
       if (!id) setSection('image');
       return true;
     },
-    save: useUpsertImage(),
+    save: useUpsertImage(isNew),
     taken,
     nameTaken: (name) => tp('nameTaken', { name }),
     created: t('toast.imageCreated'),

@@ -1,11 +1,13 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/xorhub/waas/api-server/internal/middleware"
+	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/service"
 )
 
@@ -52,17 +54,29 @@ func (h *GovernanceHandler) AdminListImages(w http.ResponseWriter, r *http.Reque
 
 // AdminUpsertImage handles PUT /api/v1/admin/images/{name}.
 func (h *GovernanceHandler) AdminUpsertImage(w http.ResponseWriter, r *http.Request) {
+	h.writeImage(w, r, h.svc.AdminUpsertImage, ok)
+}
+
+// AdminCreateImage handles POST /api/v1/admin/images/{name}: the same
+// payload as the PUT, answered 201, or 409 when the name is taken.
+func (h *GovernanceHandler) AdminCreateImage(w http.ResponseWriter, r *http.Request) {
+	h.writeImage(w, r, h.svc.AdminCreateImage, created)
+}
+
+func (h *GovernanceHandler) writeImage(w http.ResponseWriter, r *http.Request,
+	write func(context.Context, service.Actor, string, service.UpsertImageInput) (*model.CatalogImage, error),
+	respond func(http.ResponseWriter, any)) {
 	var in service.UpsertImageInput
 	if err := decode(r, &in); err != nil {
 		fail(w, r, err)
 		return
 	}
-	img, err := h.svc.AdminUpsertImage(r.Context(), middleware.Actor(r), chi.URLParam(r, "name"), in)
+	img, err := write(r.Context(), middleware.Actor(r), chi.URLParam(r, "name"), in)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	ok(w, img)
+	respond(w, img)
 }
 
 // AdminToggleImage handles POST /api/v1/admin/images/{name}/enable and

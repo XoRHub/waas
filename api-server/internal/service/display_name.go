@@ -18,15 +18,15 @@ func forbiddenInDisplayName(r rune) bool {
 	return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp, unicode.Bidi_Control)
 }
 
-// validateDisplayName checks a name typed by a user. A name showing nothing
-// is returned empty, which clears it.
-func validateDisplayName(name string) (string, error) {
+// validateDisplayName checks a name typed by a user, reported under field. A
+// name showing nothing is returned empty, which clears it.
+func validateDisplayName(field, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if utf8.RuneCountInString(name) > maxDisplayNameRunes {
-		return "", apierror.BadRequest(fmt.Sprintf("displayName: at most %d characters", maxDisplayNameRunes))
+		return "", apierror.BadRequest(fmt.Sprintf("%s: at most %d characters", field, maxDisplayNameRunes))
 	}
 	if strings.ContainsFunc(name, forbiddenInDisplayName) {
-		return "", apierror.BadRequest("displayName: control characters, line breaks and text direction controls are not accepted")
+		return "", apierror.BadRequest(field + ": control characters, line breaks and text direction controls are not accepted")
 	}
 	if showsNothing(name) {
 		return "", nil

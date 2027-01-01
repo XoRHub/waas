@@ -228,10 +228,14 @@ func TestCatalogWorkerWatchSyncsManifestCreations(t *testing.T) {
 	// proof is ordered, not timed: watch events are delivered in order,
 	// so once the later source change has synced, the status event has
 	// necessarily been processed — without a fetch.
+	// The sync stores its entries before it writes the status.
 	got := &waasv1alpha2.WorkspaceImage{}
-	if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "manifest-img"}, got); err != nil {
-		t.Fatal(err)
-	}
+	waitForCondition(t, "the sync never wrote its status", func() bool {
+		if err := c.Get(ctx, types.NamespacedName{Namespace: "default", Name: "manifest-img"}, got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Status.Catalog != nil
+	})
 	orig := got.DeepCopy()
 	got.Status.Catalog.LastSyncError = "poked by test"
 	if err := c.Status().Patch(ctx, got, client.MergeFrom(orig)); err != nil {

@@ -351,8 +351,18 @@ func duplicateRemoteName(name string) error {
 // validateRemoteInput is a method (not a free function) to reach the
 // host guard: the hostname is user-chosen and must not target the
 // cluster itself (see remote_host_guard.go).
-func (s *RemoteWorkspaceService) validateRemoteInput(ctx context.Context, in RemoteWorkspaceInput) error {
-	if strings.TrimSpace(in.Name) == "" {
+//
+// current is the stored name ("" on creation): the form resends it on every
+// save, so an unchanged one is not judged and an old value blocks nothing.
+func (s *RemoteWorkspaceService) validateRemoteInput(ctx context.Context, in RemoteWorkspaceInput, current string) error {
+	name := strings.TrimSpace(in.Name)
+	if name != current {
+		var err error
+		if name, err = validateDisplayName("name", name); err != nil {
+			return err
+		}
+	}
+	if name == "" {
 		return apierror.BadRequest("name is required")
 	}
 	host := strings.TrimSpace(in.Hostname)
@@ -403,7 +413,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 	if err := s.requireFeature(ctx, actor); err != nil {
 		return nil, err
 	}
-	if err := s.validateRemoteInput(ctx, in); err != nil {
+	if err := s.validateRemoteInput(ctx, in, ""); err != nil {
 		return nil, err
 	}
 	protocols, err := normalizeRemoteProtocols(in)
@@ -444,7 +454,7 @@ func (s *RemoteWorkspaceService) Create(ctx context.Context, actor Actor, in Rem
 		return nil, err
 	}
 	s.audit.Record(ctx, actor, "remote_workspace.created", "remote_workspace", rw.ID,
-		fmt.Sprintf("name=%s target=%s:%d protocol=%s", rw.Name, rw.Hostname, rw.Port, rw.Protocol))
+		fmt.Sprintf("name=%q target=%s:%d protocol=%s", rw.Name, rw.Hostname, rw.Port, rw.Protocol))
 	s.notifyChange(rw.OwnerID)
 	return rw, nil
 }
@@ -466,7 +476,7 @@ func (s *RemoteWorkspaceService) Update(ctx context.Context, actor Actor, id str
 	if err != nil {
 		return nil, err
 	}
-	if err := s.validateRemoteInput(ctx, in); err != nil {
+	if err := s.validateRemoteInput(ctx, in, rw.Name); err != nil {
 		return nil, err
 	}
 	protocols, err := normalizeRemoteProtocols(in)
@@ -505,7 +515,7 @@ func (s *RemoteWorkspaceService) Update(ctx context.Context, actor Actor, id str
 		return nil, err
 	}
 	s.audit.Record(ctx, actor, "remote_workspace.updated", "remote_workspace", rw.ID,
-		fmt.Sprintf("name=%s target=%s:%d protocol=%s credentialsRotated=%t", rw.Name, rw.Hostname, rw.Port, rw.Protocol, in.Credentials != nil))
+		fmt.Sprintf("name=%q target=%s:%d protocol=%s credentialsRotated=%t", rw.Name, rw.Hostname, rw.Port, rw.Protocol, in.Credentials != nil))
 	s.notifyChange(rw.OwnerID)
 	return rw, nil
 }
@@ -533,7 +543,7 @@ func (s *RemoteWorkspaceService) Delete(ctx context.Context, actor Actor, id str
 		slog.Error("ending sessions of deleted remote workspace failed; the session sweeper will retry",
 			"remoteWorkspace", rw.Name, "error", err)
 	}
-	s.audit.Record(ctx, actor, "remote_workspace.deleted", "remote_workspace", rw.ID, "name="+rw.Name)
+	s.audit.Record(ctx, actor, "remote_workspace.deleted", "remote_workspace", rw.ID, fmt.Sprintf("name=%q", rw.Name))
 	s.notifyChange(rw.OwnerID)
 	return nil
 }
@@ -612,7 +622,7 @@ func (s *RemoteWorkspaceService) Connect(ctx context.Context, actor Actor, id st
 		return nil, fmt.Errorf("issuing connection token: %w", err)
 	}
 	s.audit.Record(ctx, actor, "session.started", "session", session.ID,
-		fmt.Sprintf("remoteWorkspace=%s target=%s:%d protocol=%s", rw.Name, rw.Hostname, entry.Port, entry.Name))
+		fmt.Sprintf("remoteWorkspace=%q target=%s:%d protocol=%s", rw.Name, rw.Hostname, entry.Port, entry.Name))
 
 	return &ConnectResult{
 		SessionID:       session.ID,
@@ -681,7 +691,7 @@ func (s *RemoteWorkspaceService) Wake(ctx context.Context, actor Actor, id strin
 		return apierror.Unavailable(fmt.Sprintf("wake relay failed: %v", err))
 	}
 	s.audit.Record(ctx, actor, "remote_workspace.woke", "remote_workspace", rw.ID,
-		fmt.Sprintf("name=%s mac=%s", rw.Name, rw.MACAddress))
+		fmt.Sprintf("name=%q mac=%s", rw.Name, rw.MACAddress))
 	return nil
 }
 

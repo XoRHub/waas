@@ -870,11 +870,20 @@ export function useScaffold(kind: 'workspacepolicy' | 'workspaceimage') {
   });
 }
 
-export function useUpsertImage() {
+/** `create`: the name must be free, a stored image is never written over. */
+export function useUpsertImage(create = false) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, body }: { name: string; body: unknown }) =>
-      api.put<CatalogImage>(`/api/v1/admin/images/${name}`, body),
+      api[create ? 'post' : 'put']<CatalogImage>(`/api/v1/admin/images/${name}`, body).catch(
+        (error: unknown) => {
+          // Taken since the list was read: said as the editor says it.
+          if (create && error instanceof ApiError && error.problem.status === 409) {
+            throw new Error(i18n.t('admin.imagesPage.nameTaken', { name }));
+          }
+          throw error;
+        },
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-images'] });
       void queryClient.invalidateQueries({ queryKey: ['catalog'] });

@@ -701,3 +701,56 @@ func TestUpdateNormalizesGroups(t *testing.T) {
 		t.Fatalf("groups not normalized: %q", got.Groups)
 	}
 }
+
+// Groups are stored joined by commas: a name holding one is refused, and
+// nothing of the request is applied.
+func TestUserGroupsRefuseAComma(t *testing.T) {
+	svc, users := newUserFixture(t, []model.User{{ID: "u-bob", Username: "bob", Groups: []string{"devs"}}})
+	ctx, admin := context.Background(), Actor{ID: "u-admin", Username: "admin"}
+
+	if _, err := svc.Create(ctx, admin, CreateUserInput{Username: "carol", Password: "carol-password", Groups: []string{"ops", "CN=a,OU=b"}}); !apierror.IsBadRequest(err) {
+		t.Fatalf("create: want 400, got %v", err)
+	}
+	if _, err := users.FindByUsername(ctx, "carol"); !errors.Is(err, repository.ErrUserNotFound) {
+		t.Fatalf("a refused creation must store nothing, got %v", err)
+	}
+	if _, _, err := svc.Update(ctx, admin, "u-bob", UpdateUserInput{Groups: &[]string{"a,b"}}); !apierror.IsBadRequest(err) {
+		t.Fatalf("update: want 400, got %v", err)
+	}
+	if bob, _ := users.FindByID(ctx, "u-bob"); !slices.Equal(bob.Groups, []string{"devs"}) {
+		t.Fatalf("a refused update must keep the groups, got %v", bob.Groups)
+	}
+}
+
+// The entry of an edit says what changed, without the value of an email or
+// a password; a field resent unchanged is not a change.
+func TestUserUpdateAuditSaysWhatChanged(t *testing.T) {
+	svc, _ := newUserFixture(t, []model.User{
+		{ID: "u-root", Username: "root", Role: auth.RoleAdmin},
+		{ID: "u-bob", Username: "bob", Email: "bob@example.com", Groups: []string{"devs"}, MaxWorkspaces: 3},
+	})
+	ctx, admin := context.Background(), Actor{ID: "u-root", Username: "root"}
+	role, active, quota := auth.RoleAdmin, false, 5
+
+	for _, in := range []UpdateUserInput{
+		{Email: strptr("bob@example.com"), MaxWorkspaces: &quota, Groups: &[]string{"devs"}},
+		{Email: strptr("new@example.com"), Password: strptr("s3cret-value"), Role: &role, Active: &active, Groups: &[]string{"ops", "qa"}},
+	} {
+		if _, _, err := svc.Update(ctx, admin, "u-bob", in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logs, _, err := svc.audit.List(ctx, repository.AuditFilter{Action: "user.updated"}, 1, 10)
+	if err != nil || len(logs) != 2 {
+		t.Fatalf("want 2 entries, got %+v (%v)", logs, err)
+	}
+	details := []string{logs[0].Detail, logs[1].Detail}
+	slices.Sort(details) // both entries may carry the same second
+	want := []string{
+		`email=changed password=reset role=user->admin active=true->false groups="devs"->"ops,qa"`,
+		"maxWorkspaces=3->5",
+	}
+	if !slices.Equal(details, want) {
+		t.Fatalf("details:\n got %q\nwant %q", details, want)
+	}
+}

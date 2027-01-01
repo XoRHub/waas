@@ -66,5 +66,18 @@ export function detailName({ action, resourceType, detail = '' }: AuditLog): str
   const pattern = resourceType === 'workspace' ? /^name=(\S+)/ : DETAIL_NAMES[action];
   const found = pattern?.exec(detail);
   // STREAM has one capture per form; elsewhere the first is the name.
-  return found?.[1] ?? found?.[2];
+  const name = found?.[1] ?? found?.[2];
+  const quoted = /^(?:session|remote_workspace)\./.test(action);
+  return name !== undefined && quoted ? unquoted(name) : name;
+}
+
+/** The name as typed: the api-server writes these quoted, and wrote them
+ * bare before. */
+function unquoted(name: string): string {
+  try {
+    const read: unknown = JSON.parse(name);
+    return typeof read === 'string' ? read : name;
+  } catch {
+    return name;
+  }
 }

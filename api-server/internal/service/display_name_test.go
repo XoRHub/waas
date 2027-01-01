@@ -28,7 +28,7 @@ func TestDisplayName(t *testing.T) {
 		"control only":    {in: "\x00\u200f", rejected: true, cleaned: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := validateDisplayName(tc.in)
+			got, err := validateDisplayName("displayName", tc.in)
 			if (err != nil) != tc.rejected {
 				t.Fatalf("validate: rejected=%v, got %v", tc.rejected, err)
 			}
