@@ -237,7 +237,8 @@ func (r *WorkspaceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return r.refuse(ctx, ws, string(denial.Reason), denial.Message)
 	}
 
-	power := r.resolvePower(ctx, ws, tpl, started, catalog.Items)
+	// Admitted: already running, or judged above for its first compute.
+	power := r.resolvePower(ctx, ws, tpl, started || (!hasCompute && !ws.Spec.Paused), catalog.Items)
 
 	// The Service is kept across pause so the in-cluster DNS name stays
 	// stable and resume needs no endpoint churn. Before the workload: a
@@ -287,8 +288,8 @@ type powerState struct {
 	down bool
 	// manual: down by the user's pause, not by a downtime window.
 	manual bool
-	// held is the denial of the start a schedule asked of a paused
-	// workspace: the pause keeps holding.
+	// held is the denial of the start of a workspace that was down: it
+	// stays down.
 	held *policy.Denial
 	// requeue is the delay to the next schedule edge, so that the
 	// transition is applied on time; 0 without one.
@@ -300,18 +301,20 @@ type powerState struct {
 // scale to 0, NOT delete: the workload object and config are kept so
 // resume is a fast scale back to 1. The home volume is retained either
 // way.
-func (r *WorkspaceReconciler) resolvePower(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, started bool, catalog []waasv1alpha2.WorkspaceImage) powerState {
+func (r *WorkspaceReconciler) resolvePower(ctx context.Context, ws *waasv1alpha2.Workspace, tpl *waasv1alpha2.WorkspaceTemplate, admitted bool, catalog []waasv1alpha2.WorkspaceImage) powerState {
 	now := r.now()
 	decision := schedule.Of(ws, tpl).Resolve(now, ws.Spec.Paused, ws.ManualStateAt())
 	power := powerState{down: decision.Down, manual: decision.Manual}
-	// The schedule is about to start a paused workspace (the pause held
-	// until this uptime edge, or was never stamped). It holds no slot in
-	// the quota, and no admission saw it start: it is admitted here, as a
-	// resume is by the webhook. Refused, the pause keeps holding. Judged
-	// on the workload, not the reported phase: one that already runs is
-	// never stopped by policy.
-	if !power.down && ws.Spec.Paused && !started {
-		if _, power.held = r.evaluateGovernance(ctx, ws, tpl, catalog); power.held != nil {
+	// A workspace that is down is about to start, by its schedule or by
+	// its user, paused (the pause held until this uptime edge, or was
+	// never stamped) or stopped. Starts of a workspace that is down are
+	// evaluated by the reconciler, under the rules of the moment.
+	// Refused, it stays down. Judged on the workload, not the reported
+	// phase: one that already runs is never stopped by policy.
+	if !power.down && !admitted {
+		// A stopped workspace had its placement judged when it was
+		// admitted; a paused one is judged in full, as its resume is.
+		if _, power.held = r.evaluateGovernance(ctx, ws, tpl, catalog, !ws.Spec.Paused); power.held != nil {
 			power.down = true
 		}
 	}
@@ -440,24 +443,37 @@ func (r *WorkspaceReconciler) computeExists(ctx context.Context, ws *waasv1alpha
 		return exists, exists && running, err
 	}
 	// Any linux workload kind counts: capacity granted under a previous
-	// template workload kind must stay grandfathered.
-	for _, obj := range []client.Object{&appsv1.Deployment{}, &appsv1.StatefulSet{}, &corev1.Pod{}} {
-		err := r.Get(ctx, name, obj)
-		if err == nil && ownedBy(obj, ws) {
-			started := true
-			switch o := obj.(type) {
-			case *appsv1.Deployment:
-				started = o.Spec.Replicas == nil || *o.Spec.Replicas > 0
-			case *appsv1.StatefulSet:
-				started = o.Spec.Replicas == nil || *o.Spec.Replicas > 0
-			}
-			return true, started, nil
-		}
+	// template workload kind must stay grandfathered. The object of that
+	// previous kind is kept: started is read on the template's current
+	// kind, and on the others only while that one does not exist yet.
+	for _, c := range []struct {
+		kind waasv1alpha2.WorkloadKind
+		obj  client.Object
+	}{
+		{waasv1alpha2.WorkloadDeployment, &appsv1.Deployment{}},
+		{waasv1alpha2.WorkloadStatefulSet, &appsv1.StatefulSet{}},
+		{waasv1alpha2.WorkloadPod, &corev1.Pod{}},
+	} {
+		err := r.Get(ctx, name, c.obj)
 		if client.IgnoreNotFound(err) != nil {
 			return false, false, err
 		}
+		if err != nil || !ownedBy(c.obj, ws) {
+			continue
+		}
+		up := true
+		switch o := c.obj.(type) {
+		case *appsv1.Deployment:
+			up = o.Spec.Replicas == nil || *o.Spec.Replicas > 0
+		case *appsv1.StatefulSet:
+			up = o.Spec.Replicas == nil || *o.Spec.Replicas > 0
+		}
+		if c.kind == tpl.Spec.WorkloadKindOrDefault() {
+			return true, up, nil
+		}
+		exists, started = true, started || up
 	}
-	return false, false, nil
+	return exists, started, nil
 }
 
 // homePVCName is the workspace's effective home volume: an adopted
