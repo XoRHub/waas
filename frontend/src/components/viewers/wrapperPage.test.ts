@@ -78,6 +78,15 @@ const setup = (marker = '#noVNC_container', attrs: Record<string, string> = {}) 
 
 describe('wrapper page script (wwt frame.js)', () => {
   let page: ReturnType<typeof setup>;
+  /** The client reloading itself: the window of its next document, not loaded yet. */
+  const nextClient = () => {
+    const next = newFrame();
+    const win = next.contentWindow! as Window & typeof globalThis;
+    Object.defineProperty(page.frame, 'contentWindow', { get: () => win });
+    Object.defineProperty(page.frame, 'contentDocument', { get: () => next.contentDocument });
+    page.client.dispatchEvent(new Event('pagehide'));
+    return win;
+  };
   beforeEach(() => {
     page = setup();
   });
@@ -392,12 +401,9 @@ describe('wrapper page script (wwt frame.js)', () => {
       // Held when the client reloads itself: its release is never sent.
       bytes(qemu(0x61, 1));
 
-      const next = newFrame();
-      const win = next.contentWindow! as Window & typeof globalThis;
+      const win = nextClient();
       const wire = vi.fn();
       win.WebSocket.prototype.send = wire;
-      Object.defineProperty(page.frame, 'contentWindow', { get: () => win });
-      Object.defineProperty(page.frame, 'contentDocument', { get: () => next.contentDocument });
       page.loadClient();
       const sent = (data: Uint8Array) => {
         win.WebSocket.prototype.send(data as unknown as string);
@@ -535,10 +541,10 @@ describe('wrapper page script (wwt frame.js)', () => {
     expect(bell.muted).toBe(true);
   });
 
-  const focusableCanvas = () => {
-    const canvas = page.client.document.createElement('canvas');
+  const focusableCanvas = (doc = page.client.document) => {
+    const canvas = doc.createElement('canvas');
     canvas.tabIndex = -1;
-    return page.client.document.body.appendChild(canvas);
+    return doc.body.appendChild(canvas);
   };
   /** The client's canvas, which held the keyboard and lost it. */
   const heldCanvas = () => {
@@ -626,12 +632,27 @@ describe('wrapper page script (wwt frame.js)', () => {
       expect(active()).toBe(other);
     });
 
-    it('goes through while the page has the keyboard: the client reloading itself', () => {
-      page.loadClient();
+    it('is remembered when given before the load event, for the portal to hand the keyboard back', async () => {
       pageFocused = true;
       const canvas = focusableCanvas();
       canvas.focus();
       expect(active()).toBe(canvas);
+      canvas.blur();
+      page.loadClient();
+
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(active()).toBe(canvas));
+    });
+
+    it('is guarded in the next document too when the client reloads itself, and goes through while the page has the keyboard', () => {
+      page.loadClient();
+      const { document: doc } = nextClient();
+      const canvas = focusableCanvas(doc);
+      canvas.focus();
+      expect(doc.activeElement).not.toBe(canvas);
+      pageFocused = true;
+      canvas.focus();
+      expect(doc.activeElement).toBe(canvas);
     });
 
     it.each([

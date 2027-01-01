@@ -27,7 +27,7 @@
   // rest of the time they are the desktop's.
   let taken = { menu: false, escape: false };
   let lastActive = 0;
-  // What holds the keyboard in the client, or asked for it in vain
+  // What holds the keyboard in the client, or last asked for it
   // (guardFocus): it drops it when the page takes the focus away.
   let held = null;
 
@@ -252,8 +252,9 @@
       if (proto === guarded) return;
       const focus = proto.focus;
       proto.focus = function (...args) {
-        if (document.hasFocus() || PRESS.test(win.event?.type)) return focus.apply(this, args);
+        // Given or not: before the load event, no focusin tells of it.
         held = this;
+        if (document.hasFocus() || PRESS.test(win.event?.type)) return focus.apply(this, args);
         win.addEventListener('focus', resume, { once: true });
       };
       guarded = proto;
