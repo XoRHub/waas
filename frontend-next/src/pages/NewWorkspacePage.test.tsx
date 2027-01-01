@@ -156,6 +156,7 @@ describe('NewWorkspacePage', () => {
       return {
         sliders: async () => {
           await goTo('Size');
+          await pick(/^Custom/);
           return screen.findAllByRole('slider');
         },
         create: async () => {
@@ -177,13 +178,58 @@ describe('NewWorkspacePage', () => {
     it.each([
       ['its limits', sized, 2000, 4 * gi],
       ['limits under the slider floor', tiny, 100, gi / 4],
-    ])('shows %s and sends nothing untouched', async (_what, sizing, cpu, memory) => {
-      const form = await open(sizing);
+    ])(
+      'starts a custom size at %s, and sends nothing for the template size',
+      async (_what, sizing, cpu, memory) => {
+        const form = await open(sizing);
+        try {
+          const [cpuSlider, memorySlider] = await form.sliders();
+          expect(cpuSlider).toHaveAttribute('aria-valuetext', `${displayCpu(cpu)} vCPU`);
+          expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(memory));
+          await pick(/^The template's/);
+          expect(screen.queryByRole('slider')).toBeNull();
+          expect(await form.create()).toBeUndefined();
+        } finally {
+          form.restore();
+        }
+      },
+    );
+
+    it('sends nothing for a template that fits, left untouched', async () => {
+      const form = await open(sized);
       try {
-        const [cpuSlider, memorySlider] = await form.sliders();
-        expect(cpuSlider).toHaveAttribute('aria-valuetext', `${displayCpu(cpu)} vCPU`);
-        expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(memory));
         expect(await form.create()).toBeUndefined();
+      } finally {
+        form.restore();
+      }
+    });
+
+    const template = () => screen.findByRole('radio', { name: /^The template's/ });
+    it.each([
+      ['it lacks a limit', { limits: { memory: '4Gi' } }, {}, /not set both/],
+      ['it is below the image minimum', sized, { min: { cpu: '3' } }, /below the minimum/],
+    ])('does not offer the template size when %s', async (_what, sizing, image, reason) => {
+      const form = await open(sizing, {}, image);
+      try {
+        await goTo('Size');
+        expect(await template()).toBeDisabled();
+        expect(await template()).toHaveAccessibleName(reason);
+        expect(screen.getByRole('radio', { name: /^Custom/ })).toBeChecked();
+      } finally {
+        form.restore();
+      }
+    });
+
+    it('offers a template size over a maximum, and a smaller one in its place', async () => {
+      const form = await open(sized, { perWorkspace: { cpu: '1' } });
+      try {
+        await goTo('Size');
+        // The cap is said without an aggregate quota too.
+        expect(screen.queryByRole('group', { name: 'Your quota' })).toBeNull();
+        expect(screen.getByText('A workspace is entitled to 1 vCPU at most.')).toBeInTheDocument();
+        expect(await template()).toBeEnabled();
+        await userEvent.click(await template());
+        expect(screen.getByText(/Choose a smaller custom size, or another/)).toBeInTheDocument();
       } finally {
         form.restore();
       }
@@ -354,7 +400,7 @@ describe('NewWorkspacePage', () => {
     }
   });
 
-  it('says a resource without aggregate cap is unlimited, not that none is left', async () => {
+  it('shows no quota for a resource without aggregate cap', async () => {
     const quota = await apiMock.api.get('/api/v1/me/quota');
     apiMock.route('/api/v1/me/quota', {
       policy: 'default',
@@ -366,7 +412,9 @@ describe('NewWorkspacePage', () => {
       openPage();
       await pick(/XFCE Desktop/);
       await goTo('Size');
-      expect(await screen.findByText('Remaining quota: unlimited CPU / 6 Gi')).toBeInTheDocument();
+      const quotas = within(screen.getByRole('group', { name: 'Your quota' }));
+      expect(quotas.getByText('2.5 / 8 Gi')).toBeInTheDocument();
+      expect(quotas.queryByText('CPU')).toBeNull();
     } finally {
       apiMock.route('/api/v1/me/quota', quota.data);
     }
@@ -1109,13 +1157,37 @@ describe('steps and address', () => {
   });
 
   it('shows live what is left of the quota', async () => {
-    quota({ limits: { cpu: '4', memory: '8Gi' }, used: { cpu: '1', memory: '2Gi' } });
+    quota({
+      limits: { cpu: '4', memory: '8Gi' },
+      used: { cpu: '1', memory: '2Gi' },
+      perWorkspace: { cpu: '3' },
+    });
     openPage('?template=xfce&step=size');
-    expect(await screen.findByText('Remaining quota: 3 vCPU / 6 Gi')).toBeInTheDocument();
-    expect(screen.getByText('Left with this workspace: 2 vCPU / 4 Gi')).toBeInTheDocument();
-    fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '2500' } });
-    expect(screen.getByText('Left with this workspace: 0.5 vCPU / 4 Gi')).toBeInTheDocument();
-    expect(screen.getByRole('meter', { name: 'CPU' })).toHaveAttribute('aria-valuetext', '3.5 / 4');
+    expect(await screen.findByText('2 / 4 vCPU')).toBeInTheDocument();
+    expect(screen.getByText('2 vCPU will remain')).toBeInTheDocument();
+    expect(screen.getByText('4 / 8 Gi')).toBeInTheDocument();
+    expect(screen.getByText('4 Gi will remain')).toBeInTheDocument();
+    expect(screen.getByText(/A workspace is entitled to 3 vCPU at most/)).toBeInTheDocument();
+    fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '3000' } });
+    expect(screen.getByText('4 / 4 vCPU')).toBeInTheDocument();
+    expect(screen.getByText('Nothing will remain')).toBeInTheDocument();
+  });
+
+  it('says by how much the template size exceeds the quota, its sidecars included', async () => {
+    quota({ limits: { cpu: '4' }, used: { cpu: '3' } });
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop', {
+        limits: { cpu: '2', memory: '4Gi' },
+        sidecarOverhead: { cpu: '500m', memory: '128Mi' },
+      }),
+    ]);
+    openPage('?template=xfce&step=size');
+    // It does not fit: a custom size that does is proposed.
+    expect(await screen.findByText('4 / 4 vCPU')).toBeInTheDocument();
+    await pick(/^The template's/);
+    expect(screen.getByText('5.5 / 4 vCPU')).toBeInTheDocument();
+    expect(screen.getByText('Exceeds by 1.5 vCPU')).toBeInTheDocument();
+    expect(screen.getByText(/also count: 0.5 vCPU, 0.1 Gi/)).toBeInTheDocument();
   });
 
   it.each([
@@ -1151,7 +1223,9 @@ describe('steps and address', () => {
     ]);
     openPage('?template=xfce&step=files');
     expect(await screen.findByText(/of storage, but you can use 0 Gi/)).toBeInTheDocument();
+    expect(screen.getByText('Exceeds by 10 Gi')).toBeInTheDocument();
     await pick(/Old desk/);
+    expect(screen.getByText('20 / 20 Gi')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(/of storage, but/)).toBeNull());
     await create();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());

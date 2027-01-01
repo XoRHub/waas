@@ -40,6 +40,12 @@ export function isTransient(ws: Workspace): boolean {
   return TRANSIENT.has(effectivePhase(ws));
 }
 
+/** Whether the quota counts its compute, as the server's HoldsCompute: one
+ * still up despite its pause does, one the schedule alone stopped does too. */
+export const holdsCompute = (ws: Pick<Workspace, 'phase' | 'paused'>) =>
+  ws.phase !== 'Terminating' &&
+  (!ws.paused || ['Provisioning', 'Running', 'Failed'].includes(ws.phase));
+
 /** Whether to go on with a pause: it is a boundary, which deletes a home
  * awaiting deletion, so the user is asked first. */
 export const confirmPause = (ws?: Pick<Workspace, 'homeDeletionPending'>) =>

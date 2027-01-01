@@ -1,7 +1,10 @@
+import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuota } from '@/hooks/useApi';
-import { formatCpu, formatMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
+import { parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
+import type { QuotaShare } from '@/lib/sizing';
+import { FieldGroup } from '@/pages/admin/templates/fields';
 import type { QuotaStatus, UserUsage } from '@/types';
 
 const inCores = (q: string) => parseCpu(q) / 1000;
@@ -134,26 +137,69 @@ export function GaugeRow({ gauges }: { gauges: GaugeProps[] }) {
   );
 }
 
-/** The capped amounts as they would be with `adds` (millicores or bytes) on top. */
-export function QuotaWith({ adds }: { adds: Partial<Record<AmountKey, number>> }) {
+export interface QuotaShareRow extends QuotaShare {
+  label: string;
+  /** What this workspace adds. */
+  own: number;
+  /** With its unit, after a space. */
+  display: (n: number) => string;
+}
+
+/** "Your quota" as one workspace leaves it: its part beside the others'. */
+export function QuotaShares({ rows, hint }: { rows: QuotaShareRow[]; hint: ReactNode }) {
   const { t } = useTranslation();
-  const q = useQuota().data?.data;
-  if (!q) return null;
-  const gauges = (Object.keys(adds) as AmountKey[]).flatMap((key) => {
-    const gauge = amountGauge(t, q, key);
-    const [parse, format] = key === 'cpu' ? [parseCpu, formatCpu] : [parseMemory, formatMemory];
-    const total = parse(gauge.used) + (adds[key] ?? NaN);
-    return gauge.limit == null || Number.isNaN(total) ? [] : [{ ...gauge, used: format(total) }];
-  });
-  if (gauges.length === 0) return null;
+  // An amount nothing declares is left to the server.
+  const known = rows.filter((row) => !Number.isNaN(row.limit + row.others + row.own));
+  if (known.length === 0) return null;
   return (
-    <div className="space-y-2 text-ink">
-      <p className="text-sm font-semibold">{t('portal.create.quotaWith')}</p>
-      <div className="flex flex-wrap gap-x-8 gap-y-3 *:w-40">
-        {gauges.map((gauge) => (
-          <Gauge key={gauge.label} {...gauge} />
+    <FieldGroup label={t('portal.size.quota')}>
+      <div className="grid max-w-120 grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-6.5 gap-y-3 text-sm text-ink">
+        {known.map((row) => (
+          <ShareBar key={row.label} {...row} />
         ))}
       </div>
+      <div className="mt-1.5 max-w-xl space-y-1 text-sm text-muted">{hint}</div>
+    </FieldGroup>
+  );
+}
+
+function ShareBar({ label, limit, others, own, display }: QuotaShareRow) {
+  const { t } = useTranslation();
+  const total = others + own;
+  const over = total - limit;
+  const span = Math.max(limit, total) || 1;
+  const width = (n: number) => `${(n / span) * 100}%`;
+  const max = display(limit);
+  const unit = max.slice(max.indexOf(' '));
+  // Full still fits: red is for what does not.
+  const color =
+    over > 0
+      ? 'bg-[repeating-linear-gradient(45deg,var(--waas-quota-full)_0_5px,color-mix(in_srgb,var(--waas-quota-full)_55%,var(--waas-surface))_5px_9px)]'
+      : fillColor(Math.min(total / span, 0.99));
+  const segment = 'h-full transition-[width] duration-200 motion-reduce:transition-none';
+  return (
+    <div>
+      <div className="flex justify-between gap-x-2">
+        <span>{label}</span>
+        {/* The limit carries the unit for both, when it is the same. */}
+        <span className="font-semibold">{`${display(total).replace(unit, '')} / ${max}`}</span>
+      </div>
+      <div
+        aria-hidden="true"
+        className="relative mt-1 mb-0.5 flex h-2.5 overflow-hidden rounded-xs bg-line dark:bg-line-strong/40"
+      >
+        <div className={`${segment} bg-quota-others`} style={{ width: width(others) }} />
+        <div
+          className={`${segment} ${color} ${others > 0 ? 'border-l-2 border-surface' : ''}`}
+          style={{ width: width(own) }}
+        />
+        <div className="absolute inset-y-0 -ml-px w-0.5 bg-ink" style={{ left: width(limit) }} />
+      </div>
+      <p aria-live="polite" className={over > 0 ? 'font-semibold text-danger' : 'text-muted'}>
+        {t(`portal.size.${over > 0 ? 'over' : over === 0 ? 'none' : 'left'}`, {
+          value: display(Math.abs(over)),
+        })}
+      </p>
     </div>
   );
 }

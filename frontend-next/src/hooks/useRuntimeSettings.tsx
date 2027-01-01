@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { EnvRowsEditor } from '@/components/EnvRowsEditor';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
 import { MetadataEditor } from '@/components/MetadataEditor';
-import { ResourceSlider } from '@/components/ResourceSlider';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import type { PanelTab } from '@/components/TabbedPanels';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
 import { fromEnvRows, toEnvRows, type EnvRow } from '@/lib/envRows';
+import { holdsCompute } from '@/lib/lifecycle';
 import { canOverrideField, sameOverride } from '@/lib/overrides';
 import {
   displayCpu,
@@ -19,13 +19,17 @@ import {
   parseMemory,
 } from '@/lib/quantity';
 import {
-  CPU_STEP,
-  MEM_STEP,
+  computeQuota,
   keepStored,
+  parseSizing,
+  sidecarSizes,
   sizingBounds,
+  templateSizeIssue,
   templateSizing,
+  withSidecars,
   workspaceSizing,
 } from '@/lib/sizing';
+import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
 import type { Toleration, Workspace, WorkspaceSchedule } from '@/types';
 
@@ -98,28 +102,28 @@ export function useRuntimeSettings(workspace: Workspace): {
   const [memory, setMemory] = useState<number | null>(null);
 
   // Same bounds as creation, with two differences: the INITIAL value is
-  // the workspace's current sizing, and the remaining aggregate gets the
-  // current sizing back (the quota's `used` already counts this
-  // workspace — without the correction the slider could not even keep
-  // the current value). The webhook re-checks the real limits anyway.
-  const { cpu: currentCpu, memory: currentMem } = workspaceSizing(workspace, template);
-  const remaining = (kind: 'cpu' | 'memory', parse: (s: string) => number, current?: string) => {
-    const limit = q?.limits?.[kind];
-    if (!limit) return undefined;
-    // An amount the sizing leaves out is counted at the image default.
-    const counted = current ?? image?.defaults?.[kind];
-    return parse(limit) - parse(q?.used?.[kind] ?? '0') + (counted ? parse(counted) : 0);
-  };
+  // the workspace's current sizing, and what the quota's `used` already
+  // counts of this workspace (nothing when it is paused) is given back:
+  // without it the slider could not even keep the current value. The
+  // webhook re-checks the real limits anyway.
+  const current = workspaceSizing(workspace, template);
+  // An amount the sizing leaves out is counted at the image default.
+  const currentSize = parseSizing({ ...image?.defaults, ...current });
+  const templateSize = { ...image?.defaults, ...templateSizing(template) };
+  const sidecars = sidecarSizes(template);
+  const holds = holdsCompute(workspace);
+  const { shares, left } = computeQuota(
+    q,
+    sidecars,
+    holds ? withSidecars(currentSize, sidecars) : undefined,
+  );
   const sized = sizingBounds({
     image,
     quota: q,
-    current: { cpu: currentCpu, memory: currentMem },
+    current,
     // Last resort for an amount the workspace's own sizing leaves out.
     requests: templateSizing(template),
-    left: {
-      cpu: remaining('cpu', parseCpu, currentCpu),
-      memory: remaining('memory', parseMemory, currentMem),
-    },
+    left,
   });
   const cpuBounds = keepStored(sized.cpu, workspace.runtime?.resources?.cpu, parseCpu);
   const memBounds = keepStored(sized.memory, workspace.runtime?.resources?.memory, parseMemory);
@@ -330,51 +334,39 @@ export function useRuntimeSettings(workspace: Workspace): {
   );
 
   const resourcesContent = (
-    <div className="space-y-3">
-      {resEditable ? (
-        <>
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <input
-              type="checkbox"
-              checked={customSizing}
-              onChange={(e) => setCustomSizing(e.target.checked)}
-            />
-            {t('portal.runtime.customSizing')}
-          </label>
-          {customSizing ? (
-            <>
-              <ResourceSlider
-                label={t('portal.cpu')}
-                value={cpuValue}
-                bounds={cpuBounds}
-                step={CPU_STEP}
-                display={(v) => `${displayCpu(v)} vCPU`}
-                onChange={setCpu}
-              />
-              <ResourceSlider
-                label={t('portal.memory')}
-                value={memValue}
-                bounds={memBounds}
-                step={MEM_STEP}
-                display={displayMemory}
-                onChange={setMemory}
-              />
-            </>
-          ) : (
-            <p className="text-xs text-muted">{t('portal.runtime.templateSizing')}</p>
-          )}
-        </>
-      ) : (
-        // Same story as portal.fixedSizing at creation: display only,
-        // never a payload — presence would count as an override.
-        <p className="text-sm text-muted">
-          {t('portal.fixedSizing', {
-            cpu: displayCpu(cpuBounds.initial),
-            memory: displayMemory(memBounds.initial),
-          })}
-        </p>
-      )}
-    </div>
+    <SizeSection
+      // Same story as portal.fixedSizing at creation: display only,
+      // never a payload — presence would count as an override.
+      fixed={
+        resEditable
+          ? undefined
+          : t('portal.fixedSizing', {
+              cpu: displayCpu(cpuBounds.initial),
+              memory: displayMemory(memBounds.initial),
+            })
+      }
+      custom={customSizing}
+      onCustom={setCustomSizing}
+      templateSize={templateSize}
+      templateIssue={template && templateSizeIssue(image, template.limits)}
+      size={
+        !resEditable
+          ? currentSize
+          : customSizing
+            ? { cpu: cpuValue, memory: memValue }
+            : parseSizing(templateSize)
+      }
+      bounds={{ cpu: cpuBounds, memory: memBounds }}
+      onSize={(change) => {
+        if (change.cpu !== undefined) setCpu(change.cpu);
+        if (change.memory !== undefined) setMemory(change.memory);
+      }}
+      image={image}
+      quota={q}
+      shares={shares}
+      sidecars={sidecars}
+      stopped={!holds}
+    />
   );
 
   // The reminder is stated once per runtime section (they share the

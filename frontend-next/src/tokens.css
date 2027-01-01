@@ -55,6 +55,8 @@
   --color-quota-2: #e9b000;
   --color-quota-3: #e8720c;
   --color-quota-4: var(--waas-quota-full);
+  /* What the other workspaces use of it. */
+  --color-quota-others: var(--waas-quota-others);
 
   --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
@@ -93,6 +95,7 @@
   --waas-danger: #b3261e;
   --waas-focus: #12301f;
   --waas-quota-full: #c5291c;
+  --waas-quota-others: #b4abc9;
 
   /* The corner style an admin picks overrides these. */
   --waas-radius-chip: 5px;
@@ -157,6 +160,7 @@
   --waas-danger: #ff9d8f;
   --waas-focus: #f7f5fa;
   --waas-quota-full: #f0695c;
+  --waas-quota-others: #7c7196;
 
   --waas-shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 10px 24px -10px rgb(0 0 0 / 0.7);
   --waas-shadow-card-hover: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 14px 30px -10px rgb(0 0 0 / 0.85);
