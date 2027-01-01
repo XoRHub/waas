@@ -181,11 +181,10 @@ func forbidden(t *testing.T, err error) {
 func strptr(s string) *string { return &s }
 
 // Security-relevant admin edits must revoke outstanding tokens; benign
-// ones must not (a quota bump must never log the user out everywhere).
+// ones must not (an email edit must never log the user out everywhere).
 func TestAdminUpdateRevokesTokensOnlyOnSecurityChanges(t *testing.T) {
 	boolptr := func(b bool) *bool { return &b }
 	roleptr := func(r auth.Role) *auth.Role { return &r }
-	intptr := func(i int) *int { return &i }
 
 	for name, tc := range map[string]struct {
 		in         UpdateUserInput
@@ -197,7 +196,6 @@ func TestAdminUpdateRevokesTokensOnlyOnSecurityChanges(t *testing.T) {
 		"same role":          {UpdateUserInput{Role: roleptr(auth.RoleUser)}, false},
 		"still active":       {UpdateUserInput{Active: boolptr(true)}, false},
 		"email only":         {UpdateUserInput{Email: strptr("new@example.com")}, false},
-		"quota only":         {UpdateUserInput{MaxWorkspaces: intptr(5)}, false},
 		"groups only":        {UpdateUserInput{Groups: &[]string{"dev"}}, false},
 		"reactivate account": {UpdateUserInput{Active: boolptr(true), Email: strptr("x@y")}, false},
 	} {
@@ -213,7 +211,7 @@ func TestAdminUpdateRevokesTokensOnlyOnSecurityChanges(t *testing.T) {
 			}
 			// The reported flag must agree with what landed in the row:
 			// the handler expires the caller's own session cookie from it,
-			// so a false positive would sign an admin out for a quota bump.
+			// so a false positive would sign an admin out for an email edit.
 			if revoked != tc.wantRevoke {
 				t.Fatalf("reported revocation: want %v, got %v", tc.wantRevoke, revoked)
 			}
@@ -727,13 +725,13 @@ func TestUserGroupsRefuseAComma(t *testing.T) {
 func TestUserUpdateAuditSaysWhatChanged(t *testing.T) {
 	svc, _ := newUserFixture(t, []model.User{
 		{ID: "u-root", Username: "root", Role: auth.RoleAdmin},
-		{ID: "u-bob", Username: "bob", Email: "bob@example.com", Groups: []string{"devs"}, MaxWorkspaces: 3},
+		{ID: "u-bob", Username: "bob", Email: "bob@example.com", Groups: []string{"devs"}},
 	})
 	ctx, admin := context.Background(), Actor{ID: "u-root", Username: "root"}
-	role, active, quota := auth.RoleAdmin, false, 5
+	role, active := auth.RoleAdmin, false
 
 	for _, in := range []UpdateUserInput{
-		{Email: strptr("bob@example.com"), MaxWorkspaces: &quota, Groups: &[]string{"devs"}},
+		{Email: strptr("bob@example.com"), Role: &role, Groups: &[]string{"devs"}},
 		{Email: strptr("new@example.com"), Password: strptr("s3cret-value"), Role: &role, Active: &active, Groups: &[]string{"ops", "qa"}},
 	} {
 		if _, _, err := svc.Update(ctx, admin, "u-bob", in); err != nil {
@@ -747,8 +745,8 @@ func TestUserUpdateAuditSaysWhatChanged(t *testing.T) {
 	details := []string{logs[0].Detail, logs[1].Detail}
 	slices.Sort(details) // both entries may carry the same second
 	want := []string{
-		`email=changed password=reset role=user->admin active=true->false groups="devs"->"ops,qa"`,
-		"maxWorkspaces=3->5",
+		`email=changed password=reset active=true->false groups="devs"->"ops,qa"`,
+		"role=user->admin",
 	}
 	if !slices.Equal(details, want) {
 		t.Fatalf("details:\n got %q\nwant %q", details, want)

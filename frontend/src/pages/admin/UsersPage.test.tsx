@@ -15,7 +15,7 @@ const USERS = '/api/v1/users?page_size=200';
 const USAGE = '/api/v1/admin/usage';
 
 const account = (over: Partial<User> & { id: string; username: string }): User =>
-  ({ role: 'user', active: true, maxWorkspaces: 3, ...over }) as User;
+  ({ role: 'user', active: true, ...over }) as User;
 const usage = (over: Partial<UserUsage> & { userId: string }): UserUsage => ({
   username: over.userId,
   workspaces: 0,

@@ -336,7 +336,6 @@ func TestSyncUserKeepsConcurrentPasswordAndPreferences(t *testing.T) {
 		}
 		u.PasswordHash = "argon2:reset"
 		u.Preferences = model.UserPreferences{Theme: "dark"}
-		u.MaxWorkspaces = 7
 		if err := users.Update(ctx, u); err != nil {
 			t.Error(err)
 		}
@@ -347,9 +346,9 @@ func TestSyncUserKeepsConcurrentPasswordAndPreferences(t *testing.T) {
 		t.Fatalf("syncUser: %v", err)
 	}
 	stored, _ := users.FindByID(ctx, "u-alice")
-	if stored.PasswordHash != "argon2:reset" || stored.Preferences.Theme != "dark" || stored.MaxWorkspaces != 7 {
-		t.Fatalf("the login must not write back what it does not own, got hash=%q prefs=%+v max=%d",
-			stored.PasswordHash, stored.Preferences, stored.MaxWorkspaces)
+	if stored.PasswordHash != "argon2:reset" || stored.Preferences.Theme != "dark" {
+		t.Fatalf("the login must not write back what it does not own, got hash=%q prefs=%+v",
+			stored.PasswordHash, stored.Preferences)
 	}
 	if stored.Email != "alice@idp.example" || len(stored.Groups) != 1 || stored.Groups[0] != "dev" || stored.LastLoginAt == nil {
 		t.Fatalf("the IdP-owned fields must still be refreshed, got %+v", stored)

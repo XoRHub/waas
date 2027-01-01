@@ -244,15 +244,14 @@ func (s *OIDCService) syncUser(ctx context.Context, subject string, id oidcIdent
 			Username: id.Username,
 			Email:    id.Email,
 			// No password hash: SSO-only account, local login refuses it.
-			Role:          role,
-			Active:        true,
-			MaxWorkspaces: defaultMaxWorkspaces,
-			Groups:        id.Groups,
-			DisplayName:   id.DisplayName,
-			OIDCSubject:   subject,
-			CreatedAt:     now,
-			UpdatedAt:     now,
-			LastLoginAt:   &now,
+			Role:        role,
+			Active:      true,
+			Groups:      id.Groups,
+			DisplayName: id.DisplayName,
+			OIDCSubject: subject,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			LastLoginAt: &now,
 		}
 		if err := s.users.Create(ctx, user); err != nil {
 			return nil, fmt.Errorf("provisioning SSO user %s: %w", id.Username, err)
