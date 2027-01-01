@@ -254,6 +254,93 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
   );
 });
 
+describe('SplitViewPage moves its panes', () => {
+  // jsdom has no view transition: this one lasts until `end`.
+  const transitions: { end: () => void; skip: ReturnType<typeof vi.fn> }[] = [];
+  const allowMotion = (allowed: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('reduced-motion') && !allowed,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  const end = (i: number) => act(async () => transitions[i]!.end());
+  const moving = () => document.querySelector('[data-moving]') !== null;
+  const slide = () =>
+    ['x', 'y'].map((pos) =>
+      parseFloat(document.documentElement.style.getPropertyValue(`--pane-${pos}`)),
+    );
+
+  beforeEach(() => {
+    transitions.length = 0;
+    allowMotion(true);
+    document.startViewTransition = ((update: () => void) => {
+      let finish = () => {};
+      const finished = new Promise<void>((resolve) => (finish = resolve));
+      const skip = vi.fn();
+      transitions.push({ end: finish, skip });
+      act(update);
+      return { finished, ready: Promise.reject(new Error('skipped')), skipTransition: skip };
+    }) as unknown as typeof document.startViewTransition;
+  });
+  afterEach(() => {
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    vi.unstubAllGlobals();
+  });
+
+  // The window is 4006 by 3006: w1 on the left, w2 over w3 on the right.
+  it.each([
+    ['w1', [-2003, 0]],
+    ['w2', [0, -1503]],
+    ['w3', [0, 1497]],
+  ])('sends %s off to its side of its split', async (closed, offset) => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    expect(slide()).toEqual([2003, 0]);
+    await split('w2', 'Split down', 'w3');
+    expect(slide()).toEqual([0, 1503]);
+
+    await close(closed);
+    expect(slide()).toEqual(offset);
+    expect(screen.queryByTestId(closed)).toBeNull();
+    expect(transitions).toHaveLength(3);
+  });
+
+  it('keeps the movement of the action that cut in', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    await close('w2');
+    await end(0);
+    expect(moving()).toBe(true);
+    await end(1);
+    expect(moving()).toBe(false);
+  });
+
+  it('ends the movement when a divider is used, which never starts one', async () => {
+    await start();
+    await split(null, 'Split right', 'w2');
+    fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+    expect(transitions).toHaveLength(1);
+    expect(transitions[0]!.skip).toHaveBeenCalledOnce();
+  });
+
+  it('closes the last pane at once', async () => {
+    await start();
+    await close('w1');
+    expect(screen.queryByTestId('w1')).toBeNull();
+    expect(transitions).toHaveLength(0);
+  });
+
+  it('stays still under reduced motion', async () => {
+    allowMotion(false);
+    await start();
+    await split(null, 'Split right', 'w2');
+    await close('w1');
+    expect(screen.queryByTestId('w1')).toBeNull();
+    expect(transitions).toHaveLength(0);
+    expect(moving()).toBe(false);
+  });
+});
+
 describe('SplitViewPage panes', () => {
   afterEach(() => {
     apiMock.route('/api/v1/workspaces', workspaces());

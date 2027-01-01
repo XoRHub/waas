@@ -362,7 +362,7 @@ main :has(.fill-page:not([hidden] *)) {
 }
 /* A toast stays above the page that slides. One at a time, so one name; one
    that left is not shown again. */
-:root:has([data-slide]) .toast {
+:root:has([data-slide], [data-moving]) .toast {
   view-transition-name: toast;
 }
 ::view-transition-group(toast),
@@ -396,6 +396,68 @@ main :has(.fill-page:not([hidden] *)) {
   from {
     opacity: 0;
     transform: translateX(calc(var(--slide) * 28px));
+  }
+}
+
+/* Split view: on a split or a close, the panes that stay go to their new places
+   while one slides in, or out, at the side of its split. data-moving is there
+   for the length of the transition (SplitViewPage). A bar and its desktop are
+   two elements, so two pictures. The rest of the page is not one: the dividers
+   stay live under the panes that move. */
+:root:has([data-moving]) {
+  view-transition-name: none;
+}
+:root:has([data-moving])::view-transition {
+  background: none;
+}
+[data-moving] > :has(> [data-toolbar]) {
+  view-transition-name: match-element;
+  view-transition-class: pane;
+}
+[data-moving] > [data-pane] {
+  view-transition-name: match-element;
+  view-transition-class: pane desktop;
+}
+::view-transition-group(*.pane) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+  overflow: clip;
+}
+/* One that slides goes over the place of its bar too (h-9). */
+::view-transition-group(*.desktop) {
+  overflow: visible;
+  clip-path: inset(-36px 0 0);
+}
+/* At their own size, cropped: a desktop is never stretched. */
+::view-transition-old(*.pane),
+::view-transition-new(*.pane) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: 0 0;
+  overflow: clip;
+  animation: none;
+}
+/* A desktop takes its new size a moment after its pane: its last picture hides
+   that until the end. */
+::view-transition-old(*.desktop) {
+  z-index: 1;
+  animation: picture-out 126ms 294ms linear both;
+}
+::view-transition-old(*.pane):only-child {
+  animation: pane-out 420ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+::view-transition-new(*.pane):only-child {
+  animation: pane-in 420ms cubic-bezier(0.3, 0, 0.1, 1) both;
+}
+@keyframes pane-out {
+  to {
+    transform: translate(var(--pane-x), var(--pane-y));
+  }
+}
+@keyframes pane-in {
+  from {
+    transform: translate(var(--pane-x), var(--pane-y));
   }
 }
 @media (prefers-reduced-motion: reduce) {
