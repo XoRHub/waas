@@ -28,6 +28,7 @@ import type {
   EffectivePolicy,
   EnvVar,
   LoginResult,
+  ObjectVersion,
   ProtocolAgent,
   ProtocolMeta,
   RemoteWorkspace,
@@ -649,13 +650,27 @@ export interface TemplateInput {
   imageProfile?: WorkspaceTemplate['imageProfile'];
 }
 
+/** A stored item changed, or was deleted, since its form was opened: the server
+ * refused to write over that. */
+const sayChanged = (error: unknown): never => {
+  if (error instanceof ApiError && error.problem.status === 409) {
+    throw new Error(i18n.t('admin.editor.changedMeanwhile'));
+  }
+  if (error instanceof ApiError && error.problem.status === 404) {
+    throw new Error(i18n.t('admin.editor.deletedMeanwhile'));
+  }
+  throw error;
+};
+
 export function useSaveTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ isNew, input }: { isNew: boolean; input: TemplateInput }) =>
+    mutationFn: ({ isNew, input }: { isNew: boolean; input: TemplateInput & ObjectVersion }) =>
       isNew
         ? api.post<WorkspaceTemplate>('/api/v1/workspace-templates', input)
-        : api.put<WorkspaceTemplate>(`/api/v1/workspace-templates/${input.name}`, input),
+        : api
+            .put<WorkspaceTemplate>(`/api/v1/workspace-templates/${input.name}`, input)
+            .catch(sayChanged),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['workspace-templates'] }),
   });
 }
@@ -913,7 +928,7 @@ export function useUpsertImage(create = false) {
           if (create && error instanceof ApiError && error.problem.status === 409) {
             throw new Error(i18n.t('admin.imagesPage.nameTaken', { name }));
           }
-          throw error;
+          return sayChanged(error);
         },
       ),
     onSuccess: () => {
@@ -978,7 +993,7 @@ export function useUpsertPolicy() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ name, body }: { name: string; body: unknown }) =>
-      api.put<PolicyModel>(`/api/v1/admin/policies/${name}`, body),
+      api.put<PolicyModel>(`/api/v1/admin/policies/${name}`, body).catch(sayChanged),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['admin-policies'] }),
   });
 }

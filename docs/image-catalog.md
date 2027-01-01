@@ -90,6 +90,11 @@ independently (one registry outage never blocks the rest):
   synchronous, serialized with the ticker's pass, and fails the same
   way (502, only `lastSyncError` patched).
 
+The listing serves each image's `uid` and `generation`. A `PUT` that sends
+them back is refused (409) once the spec changed or the image was created
+again, and answers 404 once it is deleted; without them it replaces the
+spec unchecked. Templates and policies follow the same rule.
+
 The status patch never bumps `metadata.generation`, so the periodic sync
 never triggers the operator's `GenerationChangedPredicate`-filtered
 watch on `WorkspaceImage` (fleet drift re-evaluation in

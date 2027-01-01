@@ -11,6 +11,8 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	waasv1alpha2 "github.com/xorhub/waas/operator/api/v1alpha2"
 
@@ -379,6 +381,22 @@ func TestAdminUpsertImageResyncsOnlyWhenSourceChanges(t *testing.T) {
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("manifest fetches = %d after repointing the source, want 2", hits.Load())
+	}
+
+	// Deleted under the update, so created again: a creation, which syncs.
+	svc.kube = interceptor.NewClient(svc.kube.(client.WithWatch), interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			if err := c.Delete(ctx, obj); err != nil {
+				return err
+			}
+			return c.Update(ctx, obj, opts...)
+		},
+	})
+	if _, err := svc.AdminUpsertImage(ctx, admin, "waas-images", urlCatalogInput(srv.URL+"/v2")); err != nil {
+		t.Fatalf("update of an image deleted meanwhile: %v", err)
+	}
+	if hits.Load() != 3 {
+		t.Fatalf("manifest fetches = %d after creating it again, want 3", hits.Load())
 	}
 }
 

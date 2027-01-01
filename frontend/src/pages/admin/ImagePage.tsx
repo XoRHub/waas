@@ -5,7 +5,7 @@ import { useSlideTo } from '@/hooks/useSlideTo';
 import { approvingImage } from '@/lib/templates';
 import { ImageEditor } from './images/ImageEditor';
 import { toInput, type ImageInput } from './images/imageYaml';
-import { ItemStatus, itemPath, useItemName, useOpenedOrNew } from './itemPage';
+import { ItemStatus, itemPath, useItemName, useOpenedOrNew, versionOf } from './itemPage';
 
 const LIST = '/admin/images';
 
@@ -45,6 +45,7 @@ function ImageOf({ name }: { name?: string }) {
         <ImageEditor
           isNew={!opened}
           initial={opened ? toInput(opened) : EMPTY}
+          version={versionOf(opened)}
           taken={catalog.map((image) => image.name)}
           live={catalog.find((image) => image.name === name)}
           // The admin listing does not say which templates use an image: they

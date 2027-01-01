@@ -9,7 +9,7 @@ import { useAdminImages, useOverrideFields, useUpsertPolicy } from '@/hooks/useA
 import { showSizing } from '@/lib/quantity';
 import { said } from '@/lib/yamlShape';
 import { showDuration } from '@/lib/duration';
-import type { PolicyModel } from '@/types';
+import type { PolicyModel, ObjectVersion } from '@/types';
 import { ItemEditorPanel, useItemEditor } from '../itemEditor';
 import {
   DurationFields,
@@ -60,6 +60,7 @@ const KEYS = {
  */
 export function PolicyEditor({
   isNew,
+  version,
   others,
   onClose,
   changedMeanwhile,
@@ -67,6 +68,8 @@ export function PolicyEditor({
 }: {
   isNew: boolean;
   initial: PolicyInput;
+  /** The version of the stored item the form opened on. */
+  version: ObjectVersion;
   /** The other policies stored: their names are taken, and the server
    * resolves this one among them. */
   others: PolicyModel[];
@@ -95,6 +98,7 @@ export function PolicyEditor({
   const editor = useItemEditor({
     isNew,
     initial,
+    version,
     input,
     onRead: setInput,
     clean: cleanPolicy,

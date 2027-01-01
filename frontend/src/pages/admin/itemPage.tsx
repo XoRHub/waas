@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { FormPanel, FormStatus } from '@/components/FormPage';
 import { useLatch } from '@/hooks/useLatch';
+import type { ObjectVersion } from '@/types';
 
 // The page of an item of an admin list, new (no name in the address) or
 // stored.
@@ -52,6 +53,13 @@ export function useOpened<T>(list: UseQueryResult<unknown>, found?: T) {
   const cached = !fresh && !list.isError ? found : undefined;
   return { opened: opened ?? cached, locked: !opened && !!cached, fresh };
 }
+
+/** Which state of the item its form opened on: sent back with the save, which
+ * the server refuses once the item changed. */
+export const versionOf = (opened?: ObjectVersion): ObjectVersion => ({
+  uid: opened?.uid,
+  generation: opened?.generation,
+});
 
 /**
  * useOpenedItem for a page whose save is a PUT: creating over an unread list

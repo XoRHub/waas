@@ -4,7 +4,7 @@ import { FormLock } from '@/components/FormPage';
 import { useTemplates, type TemplateInput } from '@/hooks/useApi';
 import { useSlideTo } from '@/hooks/useSlideTo';
 import type { WorkspaceTemplate } from '@/types';
-import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
+import { ItemStatus, itemPath, useItemName, useOpenedItem, versionOf } from './itemPage';
 import { TemplateEditor } from './templates/TemplateEditor';
 
 const LIST = '/admin/templates';
@@ -62,6 +62,7 @@ function TemplateOf({ name }: { name?: string }) {
         <TemplateEditor
           isNew={!opened}
           initial={opened ? toInput(opened) : EMPTY}
+          version={versionOf(opened)}
           picked={!opened && catalog && image ? { catalog, image } : undefined}
           overhead={opened?.sidecarOverhead}
           onClose={toList}

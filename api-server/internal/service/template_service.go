@@ -52,6 +52,9 @@ func NewTemplateService(kube client.Client, namespace string, audit *AuditServic
 // the API accepts exactly what the CR schema accepts, so new CR fields
 // never need a parallel DTO — the "no duplicated schema" decision.
 type TemplateInput struct {
+	// ObjectVersion is only read by an update.
+	model.ObjectVersion
+
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	Description string `json:"description"`
@@ -289,7 +292,7 @@ func (s *TemplateService) Create(ctx context.Context, actor Actor, in TemplateIn
 		if apierrors.IsAlreadyExists(err) {
 			return nil, apierror.Conflict(fmt.Sprintf("template %q already exists", in.Name))
 		}
-		return nil, templateWriteError("creating", in.Name, err)
+		return nil, templateWriteError(fmt.Errorf("creating template %s: %w", in.Name, err))
 	}
 	s.audit.Record(ctx, actor, "workspace_template.created", "workspace_template", in.Name, "")
 	m := templateToModel(tpl)
@@ -297,22 +300,26 @@ func (s *TemplateService) Create(ctx context.Context, actor Actor, in TemplateIn
 }
 
 func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, in TemplateInput) (*model.WorkspaceTemplate, error) {
-	tpl, err := s.fetch(ctx, name)
-	if err != nil {
-		return nil, err
-	}
 	in.Name = name
 	spec, err := specFromInput(in)
 	if err != nil {
 		return nil, err
 	}
-	// The webhook's home-claim update rules, as a 400.
-	if violation := waasv1alpha2.HomeClaimUpdateViolation(&tpl.Spec, spec); violation != "" {
-		return nil, apierror.BadRequest(violation)
-	}
-	tpl.Spec = *spec
-	if err := s.kube.Update(ctx, tpl); err != nil {
-		return nil, templateWriteError("updating", name, err)
+	tpl, err := retryUpdate(ctx, s.kube, "template", func() (*waasv1alpha2.WorkspaceTemplate, error) {
+		return s.fetch(ctx, name)
+	}, func(tpl *waasv1alpha2.WorkspaceTemplate) error {
+		if err := checkVersion(tpl, in.ObjectVersion); err != nil {
+			return err
+		}
+		// The webhook's home-claim update rules, as a 400.
+		if violation := waasv1alpha2.HomeClaimUpdateViolation(&tpl.Spec, spec); violation != "" {
+			return apierror.BadRequest(violation)
+		}
+		tpl.Spec = *spec
+		return nil
+	})
+	if err != nil {
+		return nil, templateWriteError(err)
 	}
 	s.audit.Record(ctx, actor, "workspace_template.updated", "workspace_template", name, "")
 	m := templateToModel(tpl)
@@ -321,11 +328,11 @@ func (s *TemplateService) Update(ctx context.Context, actor Actor, name string, 
 
 // templateWriteError turns the template webhook's refusal into a 400. Only
 // its tag: any other Forbidden (RBAC) is the server's fault.
-func templateWriteError(verb, name string, err error) error {
+func templateWriteError(err error) error {
 	if denial, ok := policyDenial(err); ok && strings.HasPrefix(denial, "[InvalidTemplate] ") {
 		return apierror.BadRequest(denial)
 	}
-	return fmt.Errorf("%s template %s: %w", verb, name, err)
+	return err
 }
 
 // restHomeVolume is a template's homeVolume as the REST carries it, in
@@ -537,6 +544,7 @@ func (s *TemplateService) Warnings(ctx context.Context, tpl *model.WorkspaceTemp
 
 func templateToModel(tpl *waasv1alpha2.WorkspaceTemplate) model.WorkspaceTemplate {
 	m := model.WorkspaceTemplate{
+		ObjectVersion: versionOf(tpl),
 		ID:            string(tpl.UID),
 		Name:          tpl.Name,
 		DisplayName:   tpl.Spec.DisplayName,
