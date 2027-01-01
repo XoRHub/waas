@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 // Shared row-editor classes: one definition for every key/value-style
 // list (this editor, the runtime form's env and toleration rows) —
 // imported, never pasted again.
-export const rowInput = 'field-sm px-2 font-mono text-xs';
+export const rowInput = 'field-sm px-2 font-mono';
 export const addButton = 'btn-outline px-2 py-1 text-xs';
 export const removeButton = 'rounded px-2 text-muted hover:bg-soft';
 

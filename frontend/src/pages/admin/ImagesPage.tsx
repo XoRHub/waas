@@ -44,7 +44,7 @@ export function ImagesPage() {
       title={t('admin.images')}
       intro={t('admin.imagesPage.intro')}
       action={
-        <SlideLink to={imagePath()} className="btn-outline py-2">
+        <SlideLink to={imagePath()} className="btn-outline py-2 text-action">
           <span aria-hidden="true">+ </span>
           {t('governance.newImage')}
         </SlideLink>

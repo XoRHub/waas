@@ -360,7 +360,7 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
             <Icon name="lock" className="mt-0.5 size-4.5 text-muted" />
             <div>
               <strong className="text-ink">{t('app.byXorhub')}</strong>
-              <p className="text-xs text-muted">{tp('lockedHint')}</p>
+              <p className="text-hint text-muted">{tp('lockedHint')}</p>
             </div>
           </div>
         </>

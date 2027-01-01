@@ -46,7 +46,7 @@ export function GroupsPicker({
 
   return (
     <div>
-      <span className="text-sm text-muted">{t('admin.usersPage.groups')}</span>
+      <span className="text-label text-muted">{t('admin.usersPage.groups')}</span>
       {value.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-1">
           {value.map((g) => (
@@ -79,7 +79,7 @@ export function GroupsPicker({
       )}
       <div className="mt-1 flex gap-2">
         <input
-          className="field-sm flex-1"
+          className="field flex-1"
           placeholder={t('admin.usersPage.addGroupPlaceholder')}
           value={newGroup}
           onChange={(e) => setNewGroup(e.target.value)}
@@ -96,7 +96,7 @@ export function GroupsPicker({
           {t('admin.usersPage.addGroup')}
         </button>
       </div>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+      {hint && <p className="mt-1 text-hint text-muted">{hint}</p>}
     </div>
   );
 }

@@ -349,7 +349,7 @@ function RemoteMachineForm({ opened }: { opened?: RemoteWorkspace }) {
             <>
               {/* Above the sections: what moves and what it deletes are not in
                   the same one. */}
-              <div role="status" className="space-y-1 text-xs text-wait-fg not-empty:mb-4">
+              <div role="status" className="space-y-1 text-hint text-wait-fg not-empty:mb-4">
                 {hostMoved &&
                   stored.some((k) => ['password', 'private-key', 'passphrase'].includes(k)) && (
                     <p>{t('remote.hostMoved')}</p>

@@ -18,15 +18,13 @@ export function PlacementFieldset({
 
   return (
     <fieldset className="space-y-4 min-w-0">
-      <legend className="mb-2 text-[17px] font-bold text-ink">
-        {t('admin.templatesPage.placement')}
-      </legend>
+      <legend className="block-title mb-2">{t('admin.templatesPage.placement')}</legend>
       <Field
         label={t('admin.templatesPage.placementPattern')}
         hint={t('admin.templatesPage.placementHint')}
       >
         <input
-          className="field-sm max-w-sm font-mono"
+          className="field max-w-sm font-mono"
           placeholder="waas-{user}"
           value={placement?.namespace ?? ''}
           onChange={(e) => onChange({ ...placement, namespace: e.target.value || undefined })}
@@ -35,7 +33,7 @@ export function PlacementFieldset({
       {/* Contextual help straight from the naming engine (GET
             /meta/placeholders) — never a hand-maintained copy. */}
       {placeholders.length > 0 && (
-        <div className="rounded-control bg-soft p-2 text-xs text-muted">
+        <div className="rounded-control bg-soft p-2 text-hint text-muted">
           <p className="mb-1 font-medium">{t('admin.templatesPage.placeholdersTitle')}</p>
           <ul className="space-y-0.5">
             {placeholders.map((ph) => (
@@ -82,7 +80,7 @@ export function PlacementFieldset({
       </FieldGroup>
       <Field label={t('admin.templatesPage.placementCleanup')}>
         <select
-          className="field-sm max-w-sm"
+          className="field max-w-sm"
           value={placement?.cleanup ?? ''}
           onChange={(e) => onChange({ ...placement, cleanup: e.target.value || undefined })}
         >

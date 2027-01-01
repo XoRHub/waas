@@ -41,9 +41,7 @@ export function HomeVolumeFieldset({
   return (
     <>
       <fieldset className="space-y-4 min-w-0">
-        <legend className="mb-2 text-[17px] font-bold text-ink">
-          {t('admin.templatesPage.homeVolume')}
-        </legend>
+        <legend className="block-title mb-2">{t('admin.templatesPage.homeVolume')}</legend>
         <FieldGroup label={t('admin.templatesPage.homeVolumeLabels')}>
           <KeyValueEditor
             value={metadata?.labels ?? {}}
@@ -67,10 +65,8 @@ export function HomeVolumeFieldset({
         </FieldGroup>
       </fieldset>
       <fieldset className="space-y-2 min-w-0">
-        <legend className="mb-2 text-[17px] font-bold text-ink">
-          {t('admin.templatesPage.homeClaimSpec')}
-        </legend>
-        <p className="text-xs text-muted">{t('admin.templatesPage.homeClaimSpecHint')}</p>
+        <legend className="block-title mb-2">{t('admin.templatesPage.homeClaimSpec')}</legend>
+        <p className="text-hint text-muted">{t('admin.templatesPage.homeClaimSpecHint')}</p>
         <YamlEditor value={specText} onChange={onSpecText} rows={10} validate={validateClaimSpec} />
         {specError && <p className="text-sm text-danger">{specError}</p>}
       </fieldset>

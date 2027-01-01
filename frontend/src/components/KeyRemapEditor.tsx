@@ -248,7 +248,7 @@ export function KeyRemapEditor({
           <span aria-hidden>+</span> {t('keyRemap.add')}
         </button>
       </div>
-      <p className="text-[11px] text-muted">{t('keyRemap.howTo', { sign: KEYBOARD })}</p>
+      <p className="text-xs text-muted">{t('keyRemap.howTo', { sign: KEYBOARD })}</p>
     </div>
   );
 }

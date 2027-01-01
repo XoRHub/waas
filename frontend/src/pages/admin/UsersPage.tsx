@@ -96,7 +96,7 @@ export function UsersPage() {
       title={t('admin.users')}
       intro={tp('intro')}
       action={
-        <SlideLink to={userPath()} className="btn-outline py-2">
+        <SlideLink to={userPath()} className="btn-outline py-2 text-action">
           <span aria-hidden="true">+ </span>
           {tp('new')}
         </SlideLink>

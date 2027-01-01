@@ -14,10 +14,21 @@ export type Tone = keyof typeof TONES;
 
 /** A state: its word, behind a small square of its color, which pulses while
  * it is on its way to another. */
-export function StateChip({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function StateChip({
+  tone,
+  large,
+  children,
+}: {
+  tone: Tone;
+  /** On a card. */
+  large?: boolean;
+  children: ReactNode;
+}) {
   const [chip, square] = TONES[tone];
   return (
-    <span className={`chip inline-flex items-center gap-1.5 ${chip}`}>
+    <span
+      className={`chip inline-flex items-center gap-1.5 ${large ? 'text-state' : 'text-state-dense'} ${chip}`}
+    >
       <span
         aria-hidden="true"
         className={`size-2 shrink-0 rounded-[2px] ${square} ${
@@ -51,7 +62,11 @@ const PHASE_TONES: Record<EffectivePhase, Tone> = {
 /** The tone of a phase; one this portal does not know yet reads as stopped. */
 export const phaseTone = (phase: EffectivePhase): Tone => PHASE_TONES[phase] ?? 'stop';
 
-export function StatusBadge({ phase }: { phase: EffectivePhase }) {
+export function StatusBadge({ phase, large }: { phase: EffectivePhase; large?: boolean }) {
   const { t } = useTranslation();
-  return <StateChip tone={phaseTone(phase)}>{t(`portal.phase.${phase}`)}</StateChip>;
+  return (
+    <StateChip tone={phaseTone(phase)} large={large}>
+      {t(`portal.phase.${phase}`)}
+    </StateChip>
+  );
 }

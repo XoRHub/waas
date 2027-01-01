@@ -144,10 +144,8 @@ export function IdentityFields({
     </>
   );
   const home = (
-    <fieldset className="min-w-0 space-y-4 border-t border-line pt-5">
-      <legend className="text-[17px] font-bold text-ink">
-        {t('admin.templatesPage.homeVolumeGroup')}
-      </legend>
+    <fieldset className="block-section min-w-0 space-y-4">
+      <legend className="block-title">{t('admin.templatesPage.homeVolumeGroup')}</legend>
       {!windows && (
         <label className="flex items-center gap-2 sm:ml-[12.5rem]">
           <input
@@ -185,12 +183,12 @@ export function IdentityFields({
             />
           </Field>
           {claimLocked && (
-            <p className="text-xs text-wait-fg">{t('admin.templatesPage.homeClaimSpecLocked')}</p>
+            <p className="text-hint text-wait-fg">{t('admin.templatesPage.homeClaimSpecLocked')}</p>
           )}
         </>
       ) : (
         <>
-          <p role="alert" className="text-xs text-wait-fg">
+          <p role="alert" className="text-hint text-wait-fg">
             {t('admin.templatesPage.homeEphemeralWarning')}
           </p>
           <Field label={t('admin.templatesPage.homeSizeLimit')}>

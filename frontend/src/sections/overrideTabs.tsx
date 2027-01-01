@@ -58,7 +58,7 @@ export function overrideTabs({
           disabled={!editable}
         />
         {draft.schedule === null && templateSchedule && (
-          <p className="text-xs text-muted">{t('schedule.templateApplies')}</p>
+          <p className="text-hint text-muted">{t('schedule.templateApplies')}</p>
         )}
       </>
     ),
@@ -103,7 +103,7 @@ export function overrideTabs({
         changed: changed[id],
         content: (
           <>
-            <p className="text-xs text-muted">{hint}</p>
+            <p className="text-hint text-muted">{hint}</p>
             {notices[id]}
             {render(editable)}
           </>

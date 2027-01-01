@@ -48,7 +48,7 @@ describe('colors', () => {
     expect(sample.match(RAW_COLOR)).not.toBeNull();
   });
 
-  it.each(['bg-surface', 'text-[11px]', 'shadow-card', 'bg-[url(x.png)]', 'var(--waas-ink)'])(
+  it.each(['bg-surface', 'text-hint', 'shadow-card', 'bg-[url(x.png)]', 'var(--waas-ink)'])(
     'accepts %s',
     (sample) => {
       expect(sample.match(RAW_COLOR)).toBeNull();

@@ -155,7 +155,7 @@ export function SelkiesSettingsFieldset({
     } else if (!parsed) {
       input = (
         <input
-          className="field-sm mt-0.5"
+          className="field mt-0.5"
           value={text}
           aria-label={label}
           onChange={(e) => write(s.name, e.target.value)}
@@ -184,7 +184,7 @@ export function SelkiesSettingsFieldset({
     } else if (s.kind === 'enum') {
       input = (
         <select
-          className="field-sm mt-0.5"
+          className="field mt-0.5"
           aria-label={label}
           value={parsed.value}
           onChange={(e) => edit({ value: e.target.value })}
@@ -200,7 +200,7 @@ export function SelkiesSettingsFieldset({
     } else {
       input = (
         <input
-          className="field-sm mt-0.5"
+          className="field mt-0.5"
           aria-label={label}
           type={s.kind === 'range' || s.numeric ? 'number' : 'text'}
           min={s.min}
@@ -240,18 +240,20 @@ export function SelkiesSettingsFieldset({
         }
       >
         {input}
-        {secret && <span className="mt-0.5 block text-xs text-wait-fg">{tr('secretBacked')}</span>}
+        {secret && (
+          <span className="mt-0.5 block text-hint text-wait-fg">{tr('secretBacked')}</span>
+        )}
         {!secret && !parsed && (
-          <span className="mt-0.5 block text-xs text-wait-fg">{tr('rawKept')}</span>
+          <span className="mt-0.5 block text-hint text-wait-fg">{tr('rawKept')}</span>
         )}
       </Row>
     );
   };
 
   return (
-    <fieldset className="space-y-2 min-w-0">
-      <legend className="mb-2 text-[17px] font-bold text-ink">{tr('legend')}</legend>
-      <p className="text-xs text-muted">{tr('hint')}</p>
+    <fieldset className="block-section space-y-2 min-w-0">
+      <legend className="block-title">{tr('legend')}</legend>
+      <p className="text-hint text-muted">{tr('hint')}</p>
       <TabbedPanels
         tabs={GROUPS.map(({ id, settings }) => ({
           id: `selkies-${id}`,
@@ -259,7 +261,7 @@ export function SelkiesSettingsFieldset({
           content: (
             <div className="space-y-3">
               {id === 'hardening' && (
-                <p className="text-xs text-muted">
+                <p className="text-hint text-muted">
                   {tr('hardeningHint')}{' '}
                   <a
                     href={HARDENING_DOC}
@@ -277,7 +279,7 @@ export function SelkiesSettingsFieldset({
         }))}
       />
       <Row name={tr('managed')}>
-        <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-xs text-muted">
+        <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-hint text-muted">
           <span aria-hidden="true">🔒</span> {tr('managedHint')}
         </span>
       </Row>

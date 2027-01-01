@@ -186,7 +186,7 @@ export function TabbedPanels({
   const lock = (
     <span
       role="img"
-      className="text-[11px]"
+      className="text-xs"
       aria-label={t('portal.runtime.locked')}
       title={t('portal.runtime.locked')}
     >

@@ -516,10 +516,7 @@ export function NewWorkspacePage() {
           }}
         />
       )}
-      <Field
-        label={t('portal.displayName')}
-        hint={<span className="text-sm">{t('portal.create.nameHint')}</span>}
-      >
+      <Field label={t('portal.displayName')} hint={t('portal.create.nameHint')}>
         <input
           className="field max-w-sm"
           value={displayName}
@@ -692,7 +689,7 @@ export function NewWorkspacePage() {
           <summary className="focus-ring w-fit cursor-pointer font-semibold text-ink">
             {t('portal.create.connectionDetails')}
           </summary>
-          <div className="mt-3 space-y-4">{connectionContent}</div>
+          <div className="mt-3 flex flex-col gap-4">{connectionContent}</div>
         </details>
       )}
     </div>

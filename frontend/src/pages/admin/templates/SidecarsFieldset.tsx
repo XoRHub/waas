@@ -29,10 +29,10 @@ const box = 'min-w-0 rounded-control border border-line';
 const head = 'flex items-center gap-3 px-3 py-2.5';
 const mark =
   'flex size-7 shrink-0 items-center justify-center rounded-control bg-soft text-sm text-ink';
-const label = 'text-xs font-medium text-muted';
-const caption = 'text-xs text-muted';
+const label = 'text-label font-medium text-muted';
+const caption = 'text-label text-muted';
 const link = 'text-sm text-primary-ink hover:underline';
-const addButton = 'btn-outline px-3.5 py-2 text-sm';
+const addButton = 'btn-outline px-3.5 py-2';
 
 type Row = ContainerRow & { open: boolean };
 
@@ -122,7 +122,7 @@ export function SidecarsFieldset({
       ));
   const group = (title: string, hint: string, children: ReactNode) => (
     <section className="space-y-2.5">
-      <h2 className="text-[17px] font-bold text-ink">{title}</h2>
+      <h2 className="block-title">{title}</h2>
       <p className="text-sm text-muted">{hint}</p>
       {children}
     </section>
@@ -268,7 +268,7 @@ function ContainerFields({
         />
       </div>
       {duplicate && (
-        <p className="px-3 pb-2 text-xs text-danger">
+        <p className="px-3 pb-2 text-hint text-danger">
           {t('admin.templatesPage.sidecarDuplicateName')}
         </p>
       )}
@@ -278,7 +278,7 @@ function ContainerFields({
           <label className="block">
             <span className={caption}>{t('admin.templatesPage.sidecarKind')}</span>
             <select
-              className="field-sm mt-0.5"
+              className="field mt-0.5"
               data-kind={index}
               value={row.kind}
               onChange={(e) => onKind(e.target.value as ContainerKind)}
@@ -293,7 +293,7 @@ function ContainerFields({
           <label className="block">
             <span className={caption}>{t('admin.templatesPage.name')}</span>
             <input
-              className="field-sm mt-0.5 font-mono"
+              className="field mt-0.5 font-mono"
               value={c.name ?? ''}
               onChange={(e) => set(['name'], e.target.value)}
               pattern={K8S_NAME_PATTERN}
@@ -313,7 +313,7 @@ function ContainerFields({
         <label className="block">
           <span className={caption}>{t('admin.templatesPage.image')}</span>
           <input
-            className="field-sm mt-0.5 font-mono"
+            className="field mt-0.5 font-mono"
             value={c.image ?? ''}
             onChange={(e) => set(['image'], e.target.value)}
             required
@@ -333,7 +333,7 @@ function ContainerFields({
                     )}
                   </span>
                   <textarea
-                    className="field-sm mt-0.5 font-mono"
+                    className="field mt-0.5 font-mono"
                     rows={2}
                     readOnly={!editable}
                     aria-describedby={editable ? undefined : `${id}-${key}`}
@@ -342,7 +342,7 @@ function ContainerFields({
                   />
                 </label>
                 {!editable && (
-                  <p id={`${id}-${key}`} className="text-xs text-wait-fg">
+                  <p id={`${id}-${key}`} className="text-hint text-wait-fg">
                     {t('admin.templatesPage.sidecarTokensYamlOnly')}
                   </p>
                 )}
@@ -350,7 +350,7 @@ function ContainerFields({
             );
           })}
         </div>
-        <p className={caption}>{t('admin.templatesPage.sidecarTokensHint')}</p>
+        <p className="text-hint text-muted">{t('admin.templatesPage.sidecarTokensHint')}</p>
 
         <div className="space-y-1">
           <span className={label}>{t('admin.templatesPage.resources')}</span>
@@ -365,7 +365,7 @@ function ContainerFields({
               }
             }}
           />
-          <p className={caption}>{t('admin.templatesPage.sidecarResourcesHint')}</p>
+          <p className="text-hint text-muted">{t('admin.templatesPage.sidecarResourcesHint')}</p>
         </div>
 
         <EnvFieldset
@@ -373,7 +373,7 @@ function ContainerFields({
           env={c.env}
           onChange={(env) => set(['env'], env.length > 0 ? env : undefined)}
         />
-        <p className={caption}>{t('admin.templatesPage.sidecarEnvHint')}</p>
+        <p className="text-hint text-muted">{t('admin.templatesPage.sidecarEnvHint')}</p>
 
         <fieldset className="min-w-0 space-y-2">
           <legend className={label}>{t('admin.templatesPage.sidecarMounts')}</legend>

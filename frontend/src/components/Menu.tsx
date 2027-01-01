@@ -26,7 +26,7 @@ export function Menu({
 
 // The focus ring sits inside the item: the menu clips what sticks out.
 const ITEM_CLASS =
-  'focus-ring w-full px-4 py-2 text-left text-sm font-medium hover:bg-soft focus-visible:-outline-offset-2';
+  'focus-ring w-full px-4 py-2 text-left text-menu font-medium hover:bg-soft focus-visible:-outline-offset-2';
 
 export function MenuItem({
   onClick,

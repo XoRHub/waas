@@ -31,7 +31,7 @@ export function CredentialField({
           rows={3}
           autoComplete="off"
           spellCheck={false}
-          className="field-sm font-mono text-xs"
+          className="field font-mono"
           placeholder={kept || '-----BEGIN OPENSSH PRIVATE KEY-----'}
           value={values[name]}
           onChange={(e) => onChange({ [name]: e.target.value })}
@@ -42,7 +42,7 @@ export function CredentialField({
           required={nla && !kept}
           // Never the portal's own password, which browsers fill in on "off".
           autoComplete={secret ? 'new-password' : 'off'}
-          className="field-sm max-w-sm"
+          className="field max-w-sm"
           placeholder={kept}
           value={values[name]}
           onChange={(e) => onChange({ [name]: e.target.value })}
@@ -64,7 +64,7 @@ export function CredentialsSection({
   const nla = needsLogin(protocols);
   return (
     <>
-      <p className="text-xs text-muted">{t('remote.credentialsHint')}</p>
+      <p className="text-hint text-muted">{t('remote.credentialsHint')}</p>
       <CredentialField name="username" inputs={inputs} nla={nla} />
       <CredentialField name="password" inputs={inputs} nla={nla} />
       {protocols.some((p) => p.name === 'ssh') && (

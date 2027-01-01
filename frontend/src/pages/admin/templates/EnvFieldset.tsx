@@ -30,12 +30,10 @@ export function EnvFieldset({
     // otherwise widen the whole fieldset to the untruncated line and
     // push the page into horizontal scroll.
     <fieldset className="min-w-0 space-y-2">
-      <legend
-        className={bare ? 'text-xs font-medium text-muted' : 'mb-2 text-[17px] font-bold text-ink'}
-      >
+      <legend className={bare ? 'text-label font-medium text-muted' : 'block-title mb-2'}>
         {t('admin.templatesPage.env')}
       </legend>
-      {!bare && <p className="text-xs text-muted">{t('admin.templatesPage.envHint')}</p>}
+      {!bare && <p className="text-hint text-muted">{t('admin.templatesPage.envHint')}</p>}
       {vars.map((v, i) => (
         <EnvRow
           key={i}
@@ -69,7 +67,7 @@ export function EnvFieldset({
         </button>
       ))}
       {(suggestions?.length ?? 0) > 0 && (
-        <p className="text-xs text-muted">{t('admin.templatesPage.envSuggestionHint')}</p>
+        <p className="text-hint text-muted">{t('admin.templatesPage.envSuggestionHint')}</p>
       )}
       <button
         type="button"
@@ -101,7 +99,7 @@ function EnvRow({
   return (
     <div className="flex items-end gap-2">
       <label className="block min-w-0 flex-1">
-        <span className="text-xs text-muted">name</span>
+        <span className="text-label text-muted">name</span>
         <input
           className="field-sm mt-0.5"
           value={env.name}
@@ -126,7 +124,7 @@ function EnvRow({
       {fromSecret ? (
         <>
           <label className="block min-w-0 flex-1">
-            <span className="text-xs text-muted">secret</span>
+            <span className="text-label text-muted">secret</span>
             <input
               className="field-sm mt-0.5"
               value={env.valueFrom?.secretKeyRef?.name ?? ''}
@@ -145,7 +143,7 @@ function EnvRow({
             />
           </label>
           <label className="block min-w-0 flex-1">
-            <span className="text-xs text-muted">key</span>
+            <span className="text-label text-muted">key</span>
             <input
               className="field-sm mt-0.5"
               value={env.valueFrom?.secretKeyRef?.key ?? ''}
@@ -166,7 +164,7 @@ function EnvRow({
         </>
       ) : (
         <label className="block min-w-0 flex-1">
-          <span className="text-xs text-muted">value</span>
+          <span className="text-label text-muted">value</span>
           <input
             className="field-sm mt-0.5"
             value={env.value ?? ''}

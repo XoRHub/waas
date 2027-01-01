@@ -309,7 +309,7 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                 label: t('portal.settingsTabConnection'),
                 changed: profileChanged || settingsChanged,
                 content: (
-                  <div className="max-w-xl space-y-4">
+                  <div className="flex max-w-xl flex-col gap-4">
                     {names.length > 0 ? (
                       <ConnectionSection
                         protocols={protocols}
@@ -364,7 +364,7 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                       </p>
                     )}
                     {nothingEditable && (
-                      <p className="text-xs text-muted">{t('portal.runtime.nothingEditable')}</p>
+                      <p className="text-hint text-muted">{t('portal.runtime.nothingEditable')}</p>
                     )}
                   </div>
                 ),

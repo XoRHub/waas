@@ -33,7 +33,7 @@ function ChoiceField({
 }: SelectProps & { unset: string; options: string[]; label?: (option: string) => string }) {
   return (
     <select
-      className="field-sm mt-0.5"
+      className="field mt-0.5"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       {...select}
@@ -118,7 +118,7 @@ function DefaultingField({
     <>
       <select
         id={id}
-        className="field-sm mt-0.5"
+        className="field mt-0.5"
         value={isCustom ? CUSTOM : value}
         disabled={disabled}
         onChange={(e) => {
@@ -141,7 +141,7 @@ function DefaultingField({
       {isCustom && (
         <input
           type={meta.kind === 'int' ? 'number' : 'text'}
-          className="field-sm mt-0.5"
+          className="field mt-0.5"
           value={value}
           min={meta.min}
           max={meta.max}
@@ -157,7 +157,7 @@ function DefaultingField({
 
 /** Marks a setting that applies to the running session. */
 export function LiveChip() {
-  return <span className="chip bg-ok-bg px-1 py-0 text-[10px] uppercase text-ok-fg">live</span>;
+  return <span className="chip bg-ok-bg px-1 py-0 uppercase text-ok-fg">live</span>;
 }
 
 /**
@@ -255,7 +255,7 @@ export function ParamField({
           <input
             id={id}
             type="number"
-            className="field-sm mt-0.5"
+            className="field mt-0.5"
             value={value}
             min={meta.min}
             max={meta.max}
@@ -280,7 +280,7 @@ export function ParamField({
         return (
           <input
             id={id}
-            className="field-sm mt-0.5"
+            className="field mt-0.5"
             value={value}
             placeholder={unset}
             onChange={(e) => onChange(e.target.value)}
@@ -306,7 +306,7 @@ export function ParamField({
         {part}
       </Fragment>
     ));
-  const shown = { className: label ? '' : 'font-mono text-xs', title: label && meta.name };
+  const shown = { className: label ? '' : 'font-mono text-setting', title: label && meta.name };
   return (
     <Row
       name={name}

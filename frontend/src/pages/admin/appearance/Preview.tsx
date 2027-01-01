@@ -139,7 +139,7 @@ export function AppearancePreview({
                   {[t('portal.tabWorkspaces'), t('remote.tab'), t('volumes.tab')].map((tab, i) => (
                     <span
                       key={tab}
-                      className={`border-b-3 px-3 py-2.5 ${
+                      className={`border-b-3 px-3 py-2.5 text-menu ${
                         i === 0 ? 'border-primary font-bold' : 'border-transparent'
                       }`}
                     >
@@ -152,7 +152,7 @@ export function AppearancePreview({
               <div className="flex-1 overflow-hidden px-10 py-8">
                 <div className="wallpaper-text mb-6 flex items-center justify-between gap-4">
                   <p className="text-3xl font-bold">{t('portal.title')}</p>
-                  <span className="btn-outline py-2">+ {t('portal.newWorkspace')}</span>
+                  <span className="btn-outline py-2 text-action">+ {t('portal.newWorkspace')}</span>
                 </div>
                 {/* Cards without a workspace: their colors and corners only. */}
                 <div className="grid grid-cols-3 gap-5">
@@ -162,10 +162,10 @@ export function AppearancePreview({
                       <div className="space-y-3 p-4">
                         <div className="h-3 w-2/3 rounded-chip bg-line-strong" />
                         <div className="h-2.5 rounded-chip bg-line" />
-                        <span className="chip bg-ok-bg text-ok-fg">
+                        <span className="chip bg-ok-bg text-state text-ok-fg">
                           {t('portal.phase.Running')}
                         </span>
-                        <span className="btn-primary block py-2 text-center">
+                        <span className="btn-primary block py-2 text-center text-action">
                           {t('portal.open')}
                         </span>
                       </div>

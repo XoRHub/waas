@@ -59,10 +59,8 @@ export function AgentFieldset({
 
   return (
     // relative: the InfoTip bubble spans its nearest positioned ancestor.
-    <fieldset className="relative space-y-2 min-w-0">
-      <legend className="mb-2 text-[17px] font-bold text-ink">
-        {t('admin.templatesPage.agent')}
-      </legend>
+    <fieldset className="block-section relative space-y-2 min-w-0">
+      <legend className="block-title">{t('admin.templatesPage.agent')}</legend>
       <div className="flex items-center gap-2 text-sm">
         <label className="flex items-center gap-2">
           <input
@@ -81,7 +79,7 @@ export function AgentFieldset({
         </InfoTip>
       </div>
       {!enabled && (
-        <p className="text-xs text-muted">{t('admin.templatesPage.agentDisabledHint')}</p>
+        <p className="text-hint text-muted">{t('admin.templatesPage.agentDisabledHint')}</p>
       )}
       {enabled && features.includes('files') && (
         <Field
@@ -89,7 +87,7 @@ export function AgentFieldset({
           hint={t('admin.templatesPage.agentMaxUploadHint', { size: defaults?.maxUploadSize })}
         >
           <input
-            className="field-sm max-w-44 font-mono"
+            className="field max-w-44 font-mono"
             placeholder={defaults?.maxUploadSize}
             value={agent?.files?.maxUploadSize ?? ''}
             onChange={(e) => patch({ files: { maxUploadSize: e.target.value || undefined } })}
@@ -105,7 +103,7 @@ export function AgentFieldset({
             placeholders={defaults?.resources}
             onPatch={(resources) => patch({ resources: { ...agent?.resources, ...resources } })}
           />
-          <p className="text-xs text-muted">{t('admin.templatesPage.agentResourcesHint')}</p>
+          <p className="text-hint text-muted">{t('admin.templatesPage.agentResourcesHint')}</p>
         </>
       )}
     </fieldset>

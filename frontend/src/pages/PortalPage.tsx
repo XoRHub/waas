@@ -37,7 +37,7 @@ export function PortalPage() {
           <button
             type="button"
             onClick={() => (tab === 'remote' ? addMachine() : create())}
-            className="btn-outline py-2"
+            className="btn-outline py-2 text-action"
           >
             <span aria-hidden="true">+ </span>
             {tab === 'remote' ? t('remote.add') : t('portal.newWorkspace')}

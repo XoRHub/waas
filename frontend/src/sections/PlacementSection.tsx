@@ -59,7 +59,7 @@ export function PlacementSection({
                 onChange={(e) => patch(i, { key: e.target.value || undefined })}
               />
               <select
-                className="field-sm px-1 text-xs sm:w-auto"
+                className="field-sm px-1 sm:w-auto"
                 aria-label={t('portal.runtime.tolOperator')}
                 value={tol.operator ?? 'Equal'}
                 disabled={!canTolerations}
@@ -80,7 +80,7 @@ export function PlacementSection({
                 onChange={(e) => patch(i, { value: e.target.value || undefined })}
               />
               <select
-                className="field-sm px-1 text-xs sm:w-auto"
+                className="field-sm px-1 sm:w-auto"
                 aria-label={t('portal.runtime.tolEffect')}
                 value={tol.effect ?? ''}
                 disabled={!canTolerations}

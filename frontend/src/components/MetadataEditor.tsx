@@ -40,7 +40,7 @@ export function MetadataEditor({
           addLabel={t('portal.runtime.addAnnotation')}
         />
       </FieldGroup>
-      <p className="text-xs text-muted">{t('portal.runtime.metadataHint')}</p>
+      <p className="text-hint text-muted">{t('portal.runtime.metadataHint')}</p>
     </div>
   );
 }

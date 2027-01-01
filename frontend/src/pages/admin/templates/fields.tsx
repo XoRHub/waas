@@ -3,6 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { toggleGroup } from '@/components/GroupsPicker';
 import { InfoTip } from '@/components/InfoTip';
 
+/** The columns of a setting: its name, its control, what goes with it; one
+ * above the other on narrow screens. The controls start where those of
+ * FIELD_ROW do (11.75 + 0.75 = 11 + 1.5rem). */
+const STACKED_ROW = 'grid grid-cols-1 items-baseline gap-x-3 gap-y-1';
+export const SETTING_ROW = `${STACKED_ROW} sm:grid-cols-[11.75rem_15.5rem_minmax(0,1fr)]`;
+
 /** One setting per line: its name, its control, then what goes with the
  * control; one above the other on narrow screens. A labelled group, so that
  * all of it reads with the name of its row. */
@@ -29,15 +35,12 @@ export function Row({
   const id = useId();
   return (
     // relative: the InfoTip bubble spans its nearest positioned ancestor.
-    // The controls start where those of FIELD_ROW do (11.75 + 0.75 = 11 + 1.5rem).
     <div
       role="group"
       aria-labelledby={id}
-      className={`grid grid-cols-1 items-baseline gap-x-3 gap-y-1 ${
-        stacked ? '' : 'relative sm:grid-cols-[11.75rem_14rem_minmax(0,1fr)]'
-      }`}
+      className={stacked ? STACKED_ROW : `relative ${SETTING_ROW}`}
     >
-      <div className="text-sm wrap-anywhere text-ink">
+      <div className="text-label wrap-anywhere text-ink">
         <span id={id}>{label}</span>{' '}
         {help && <InfoTip label={t('paramField.about', { name })}>{help}</InfoTip>}
       </div>
@@ -50,9 +53,9 @@ export function Row({
 /** A row of the page: what stands left names what stands right, and sits
  * above it on narrow screens. */
 export const FIELD_ROW = 'grid items-baseline gap-x-6 gap-y-1 sm:grid-cols-[11rem_minmax(0,1fr)]';
-export const FIELD_LABEL = 'text-sm font-semibold text-ink';
+export const FIELD_LABEL = 'text-label font-semibold text-ink';
 /** In the control's column, under it. */
-export const FIELD_HINT = 'text-xs text-muted sm:col-start-2';
+export const FIELD_HINT = 'text-hint text-muted sm:col-start-2';
 
 /** Several controls of the page under one label on the left: a group, so
  * that each reads with the name of its row. */
@@ -174,9 +177,9 @@ export function Quantities<K extends string>({
     >
       {fields.map(([key, label, placeholder]) => (
         <label key={key} className="block">
-          <span className="text-xs text-muted">{label}</span>
+          <span className="text-label text-muted">{label}</span>
           <input
-            className="field-sm mt-0.5 font-mono"
+            className="field mt-0.5 font-mono"
             value={value?.[key] ?? ''}
             placeholder={placeholder}
             onChange={(e) =>

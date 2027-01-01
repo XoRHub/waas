@@ -14,7 +14,7 @@ export function RemoveStored({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1 text-xs text-wait-fg">
+    <div className="space-y-1 text-hint text-wait-fg">
       {children}
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />

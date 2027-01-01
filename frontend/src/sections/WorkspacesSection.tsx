@@ -55,7 +55,7 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
     return (
       <div className="rounded-card border border-dashed border-line-strong bg-surface p-10 text-center">
         <p className="text-muted">{t('portal.empty')}</p>
-        <button onClick={onCreate} className="btn-primary mt-4 px-4 py-2">
+        <button onClick={onCreate} className="btn-primary mt-4 px-4 py-2 text-action">
           {t('portal.newWorkspace')}
         </button>
       </div>
