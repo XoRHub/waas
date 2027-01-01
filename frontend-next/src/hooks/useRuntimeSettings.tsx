@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RemoveStored } from '@/components/RemoveStored';
 import type { PanelTab } from '@/components/TabbedPanels';
 import { useCatalog, useQuota, useTemplates, type UpdateOverridesInput } from '@/hooks/useApi';
 import { holdsCompute } from '@/lib/lifecycle';
 import {
   changedOverrides,
+  clearedOverrides,
   overrideDraft,
   overrideValues,
   type OverrideChange,
 } from '@/lib/overrideDraft';
-import { overrideRights, sameOverride } from '@/lib/overrides';
+import { overrideRights, RIGHT_GROUPS, sameOverride } from '@/lib/overrides';
 import {
   displayCpu,
   displayMemory,
@@ -29,7 +31,7 @@ import {
   withSidecars,
   workspaceSizing,
 } from '@/lib/sizing';
-import { overrideTabs } from '@/sections/overrideTabs';
+import { overrideTabs, type SectionId } from '@/sections/overrideTabs';
 import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
 import type { Workspace } from '@/types';
@@ -51,7 +53,7 @@ export function useRuntimeSettings(workspace: Workspace): {
   /** `sent` is stored now: it no longer counts as a change. */
   markSaved: (sent: UpdateOverridesInput) => void;
 } {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const templates = useTemplates();
   const catalog = useCatalog();
@@ -111,6 +113,22 @@ export function useRuntimeSettings(workspace: Workspace): {
   const cpuValue = cpu ?? cpuBounds.initial;
   const memValue = memory ?? memBounds.initial;
 
+  // Stored under a right withdrawn since: the webhook then refuses every
+  // later change and the resume, until all such values are gone.
+  const [removed, setRemoved] = useState<SectionId[]>([]);
+  const clearing = (ids: readonly SectionId[]) =>
+    clearedOverrides(
+      runtime ?? {},
+      // Without its template nothing says the right is gone.
+      (field) =>
+        !!template &&
+        !canOverride(field) &&
+        RIGHT_GROUPS.some(
+          ({ id, fields }) => ids.includes(id) && (fields as readonly string[]).includes(field),
+        ),
+    );
+  const withdrawn = RIGHT_GROUPS.filter(({ id }) => Object.keys(clearing([id])).length > 0);
+
   // Only CHANGED fields travel: a provided field replaces the stored
   // override wholesale, so an untouched group must stay absent. The
   // schedule is compared against the DISPLAYED initial: cleared, it is
@@ -138,6 +156,7 @@ export function useRuntimeSettings(workspace: Workspace): {
         input.resources = {};
       }
     }
+    Object.assign(input, clearing(removed));
     return Object.keys(input).length > 0 ? input : null;
   };
 
@@ -211,6 +230,29 @@ export function useRuntimeSettings(workspace: Workspace): {
       metadata: touched('labels', 'annotations'),
       placement: touched('nodeSelector', 'tolerations'),
     },
+    notices: Object.fromEntries(
+      withdrawn.map(({ id }) => {
+        const others = withdrawn.filter((group) => group.id !== id).map(({ label }) => t(label));
+        return [
+          id,
+          <RemoveStored
+            checked={removed.includes(id)}
+            onChange={(on) =>
+              setRemoved((prev) => (on ? [...prev, id] : prev.filter((other) => other !== id)))
+            }
+          >
+            <p>{t('portal.runtime.withdrawn')}</p>
+            {others.length > 0 && (
+              <p>
+                {t('portal.runtime.withdrawnOthers', {
+                  list: new Intl.ListFormat(i18n.language).format(others),
+                })}
+              </p>
+            )}
+          </RemoveStored>,
+        ];
+      }),
+    ),
     hint: t('portal.runtime.hint'),
     resources: resourcesContent,
     templateSchedule: template?.schedule,
