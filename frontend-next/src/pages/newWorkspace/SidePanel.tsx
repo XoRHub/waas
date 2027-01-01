@@ -44,7 +44,10 @@ export function CardPreview({
             <AppIcon icon={icon} os={os} size={36} />
           </CardScreen>
         </div>
-        <div className="card-body space-y-1.5 rounded-b-card p-4.5 pt-4">
+        {/* With the badge, narrower sides: it holds on the line of the size. */}
+        <div
+          className={`card-body space-y-1.5 rounded-b-card pt-4 pb-4.5 ${ready ? 'px-3' : 'px-4.5'}`}
+        >
           <p className="text-[17px] font-bold break-words text-ink">{name}</p>
           {description && (
             <p
@@ -57,7 +60,7 @@ export function CardPreview({
           {ready ? (
             <>
               <StatusBadge phase="Running" />
-              <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-1 gap-y-1">
                 <span className="font-mono text-[13px]">{size}</span>
                 {protocol && (
                   <ProtocolBadges protocols={[{ name: protocol, default: true }]} meta={meta} />
