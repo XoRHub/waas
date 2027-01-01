@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { FormLock } from '@/components/FormPage';
 import { useTemplates, type TemplateInput } from '@/hooks/useApi';
 import { useSlideTo } from '@/hooks/useSlideTo';
 import type { WorkspaceTemplate } from '@/types';
@@ -36,7 +37,7 @@ function TemplateOf({ name }: { name?: string }) {
   const { t } = useTranslation();
   const slideTo = useSlideTo();
   const templates = useTemplates();
-  const { opened, fresh } = useOpenedItem(templates, name);
+  const { opened, locked, fresh } = useOpenedItem(templates, name);
   const [search] = useSearchParams();
   const catalog = search.get('catalog');
   const image = search.get('image');
@@ -46,25 +47,27 @@ function TemplateOf({ name }: { name?: string }) {
   const toList = (warnings?: string[]) =>
     slideTo(LIST, warnings && { replace: true, state: { warnings } });
 
-  if (name !== undefined && !opened)
-    return (
-      <ItemStatus
-        back={t('admin.templates')}
-        onBack={() => toList()}
-        name={name}
-        list={templates}
-        fresh={fresh}
-        notFound={t('admin.templatesPage.notFound')}
-      />
-    );
   return (
-    <TemplateEditor
-      isNew={!opened}
-      initial={opened ? toInput(opened) : EMPTY}
-      picked={!opened && catalog && image ? { catalog, image } : undefined}
-      overhead={opened?.sidecarOverhead}
-      onClose={toList}
-    />
+    <FormLock locked={locked}>
+      {name !== undefined && !opened ? (
+        <ItemStatus
+          back={t('admin.templates')}
+          onBack={() => toList()}
+          name={name}
+          list={templates}
+          fresh={fresh}
+          notFound={t('admin.templatesPage.notFound')}
+        />
+      ) : (
+        <TemplateEditor
+          isNew={!opened}
+          initial={opened ? toInput(opened) : EMPTY}
+          picked={!opened && catalog && image ? { catalog, image } : undefined}
+          overhead={opened?.sidecarOverhead}
+          onClose={toList}
+        />
+      )}
+    </FormLock>
   );
 }
 

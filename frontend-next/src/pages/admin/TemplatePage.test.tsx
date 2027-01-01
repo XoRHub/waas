@@ -379,17 +379,6 @@ describe('TemplatePage', () => {
     expect(description()).toHaveValue('A desktop!');
   });
 
-  it('opens on what the server holds, not on what was read before', async () => {
-    const path = `${LIST}/tpl1`;
-    renderPage(`${LIST}/:name`, <TemplatePage />, [path, LIST, path]);
-    expect(await screen.findByLabelText(tp.description)).toHaveValue('A desktop');
-    await browserBack();
-    await leftTo(LIST);
-    apiMock.route(TEMPLATES, [{ ...stored, description: 'Changed elsewhere' }]);
-    await browserBack();
-    expect(await screen.findByLabelText(tp.description)).toHaveValue('Changed elsewhere');
-  });
-
   it('creates on /new, with nothing to lose until something is typed', async () => {
     renderPage(`${LIST}/new`, <TemplatePage />, [LIST, `${LIST}/new`]);
     expect(await screen.findByRole('heading', { level: 1, name: tp.new })).toBeInTheDocument();

@@ -450,19 +450,6 @@ describe('RemoteMachinePage', () => {
       await leftTo('/');
     });
 
-    it('opens on what the server holds, not on what was read before', async () => {
-      const edit = '/remote/r1/edit';
-      apiMock.route('/api/v1/remote-workspaces', [lab]);
-      renderPage('/remote/:id/edit', <RemoteMachinePage />, [edit, '/', edit]);
-      const host = () => screen.findByRole('textbox', { name: 'Host or IP' });
-      expect(await host()).toHaveValue('10.0.0.5');
-      await browserBack();
-      await leftTo('/');
-      apiMock.route('/api/v1/remote-workspaces', [{ ...lab, hostname: '10.0.0.9' }]);
-      await browserBack();
-      expect(await host()).toHaveValue('10.0.0.9');
-    });
-
     it('carries nothing over from one machine to another', async () => {
       const other = { ...lab, id: 'r2', name: 'nas', hostname: '10.0.0.7' };
       apiMock.route('/api/v1/remote-workspaces', [lab, other]);

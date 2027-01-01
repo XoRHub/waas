@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
-import { FormPanel } from '@/components/FormPage';
+import { FormLock, FormPanel } from '@/components/FormPage';
 import { GroupsPicker } from '@/components/GroupsPicker';
 import { RightsPanel } from '@/components/RightsPanel';
 import { Beside } from '@/components/StepPanels';
@@ -38,25 +38,29 @@ function UserOf({ id }: { id?: string }) {
   const { t } = useTranslation();
   const slideTo = useSlideTo();
   const user = useUser(id);
-  const { opened, fresh } = useOpened(user, user.data?.data);
+  const { opened, locked, fresh } = useOpened(user, user.data?.data);
   const gone = isGone(user);
   const { state } = useLocation() as { state: typeof FROM_PAGE | null };
   const fromPage = id !== undefined && state?.fromPage === true;
   const back = fromPage ? t('admin.usersPage.account') : t('admin.users');
   const toList = () => slideTo(fromPage ? userPath(id) : LIST);
 
-  if (id !== undefined && !opened)
-    return (
-      <ItemStatus
-        back={back}
-        onBack={toList}
-        name={t('admin.usersPage.account')}
-        list={user}
-        fresh={fresh || gone}
-        notFound={t('admin.usersPage.notFound')}
-      />
-    );
-  return <UserEditor user={opened} back={back} onClose={toList} />;
+  return (
+    <FormLock locked={locked}>
+      {id !== undefined && !opened ? (
+        <ItemStatus
+          back={back}
+          onBack={toList}
+          name={t('admin.usersPage.account')}
+          list={user}
+          fresh={fresh || gone}
+          notFound={t('admin.usersPage.notFound')}
+        />
+      ) : (
+        <UserEditor user={opened} back={back} onClose={toList} />
+      )}
+    </FormLock>
+  );
 }
 
 /** What the form holds: a new account sends the first three, a stored one

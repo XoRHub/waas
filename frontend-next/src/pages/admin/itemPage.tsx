@@ -30,7 +30,8 @@ export function useItemName() {
  * The stored item a page opened on. A save sends the whole item back: not
  * one cached before the page opened. And the form keeps the one it opened
  * on, whatever the list becomes: read again, it must not write over what is
- * being typed, nor close the form.
+ * being typed, nor close the form. Until the list is read again, `opened` is the
+ * cached item and `locked` says so: to show in a FormLock, never to save.
  */
 export function useOpenedItem<T extends { name: string }>(
   list: UseQueryResult<{ data: T[] }>,
@@ -47,7 +48,8 @@ export function useOpened<T>(list: UseQueryResult<unknown>, found?: T) {
   const fresh = list.isSuccess && list.isFetchedAfterMount;
   const [opened, setOpened] = useState<T>();
   if (!opened && fresh && found) setOpened(found);
-  return { opened, fresh };
+  const cached = !fresh && !list.isError ? found : undefined;
+  return { opened: opened ?? cached, locked: !opened && !!cached, fresh };
 }
 
 /** The read answered that the item is not there: deleted since it was listed,

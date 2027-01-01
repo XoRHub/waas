@@ -1,9 +1,54 @@
-import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { useTitleMorph } from '@/hooks/useMorph';
 import { useToPortal } from '@/hooks/usePortalTabs';
+
+/** Where the focus was when a panel gave way to the next one: an element
+ * outside it, or the one of the next panel to take it. */
+type Held = 'back' | 'title' | HTMLElement;
+
+const Lock = createContext<{ locked: boolean; held: RefObject<Held | undefined> } | null>(null);
+
+/**
+ * For a page whose form holds its own FormPanel: shows it at once on what was
+ * read before, `locked` until that is read again. The form then starts over on
+ * what the server holds, without moving the focus or the scroll.
+ */
+export function FormLock({
+  locked,
+  blank,
+  children,
+}: {
+  locked: boolean;
+  /** The form shows nothing of what is read: it does not start over. */
+  blank?: boolean;
+  children: ReactNode;
+}) {
+  const held = useRef<Held>(undefined);
+  return (
+    <Lock value={{ locked, held }}>
+      <Fragment key={String(locked && !blank)}>{children}</Fragment>
+    </Lock>
+  );
+}
+
+const refuse = (event: SyntheticEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
 
 /** The panel of a page of settings: the way back, the title, the fields, and
  * the buttons, always in sight. It is one form, or holds its own when it has
@@ -18,6 +63,7 @@ export function FormPanel({
   subtitle,
   beside,
   footer,
+  locked,
   children,
   ...form
 }: {
@@ -36,22 +82,45 @@ export function FormPanel({
   beside?: ReactNode;
   /** Buttons, and what they answered. */
   footer?: ReactNode;
+  /** What it shows was read before the page opened: nothing of it can be used
+   * nor sent, only left. FormLock says it for the panels under it. */
+  locked?: boolean;
   children: ReactNode;
 } & Pick<ComponentProps<'form'>, 'onSubmit' | 'onInvalidCapture' | 'noValidate'>) {
-  // A new page starts at its title, whatever the scroll of the one before.
+  const { t } = useTranslation();
+  const lock = use(Lock);
+  const inert = locked ?? lock?.locked ?? false;
+  const held = lock?.held;
+  const panel = useRef<HTMLFormElement>(null);
+  const backLink = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // A new page starts at its title, whatever the scroll of the one before. Not
+  // one that takes the place of another in a FormLock: the focus stays.
   useEffect(() => {
-    document.documentElement.scrollTop = 0;
-    heading.current?.focus({ preventScroll: true });
-  }, []);
+    const at = held?.current ?? 'title';
+    if (!held?.current) document.documentElement.scrollTop = 0;
+    const target = at === 'back' ? backLink.current : at === 'title' ? heading.current : at;
+    target?.focus({ preventScroll: true });
+  }, [held]);
+  // A layout effect: its cleanup comes before the focused element is removed.
+  useLayoutEffect(() => {
+    const [root, link] = [panel.current, backLink.current];
+    return () => {
+      if (!held) return;
+      const at = document.activeElement;
+      const outside = at instanceof HTMLElement && at !== document.body && !root?.contains(at);
+      held.current = at === link ? 'back' : outside ? at : 'title';
+    };
+  }, [held]);
 
   // Typed as a form: without onSubmit, the other props of one are absent too.
   const Panel = (form.onSubmit ? 'form' : 'div') as 'form';
 
   return (
-    <Panel {...form} className="panel">
+    <Panel {...form} ref={panel} onSubmitCapture={inert ? refuse : undefined} className="panel">
       <div className="px-4 pt-6 sm:px-9 sm:pt-9">
         <button
+          ref={backLink}
           type="button"
           onClick={onBack}
           className="focus-ring flex items-center gap-1.5 self-start rounded-control text-sm text-ink underline underline-offset-4"
@@ -81,11 +150,22 @@ export function FormPanel({
               {subtitle && <p className="text-sm break-all text-muted">{subtitle}</p>}
             </div>
           </div>
-          {beside}
+          <div inert={inert} className="contents">
+            {beside}
+          </div>
         </div>
-        {children}
+        {inert && (
+          <p role="status" className="sr-only">
+            {t('app.loading')}
+          </p>
+        )}
+        <div inert={inert} className="contents">
+          {children}
+        </div>
       </div>
-      {footer && <FormFooter>{footer}</FormFooter>}
+      <div inert={inert} className="contents">
+        {footer && <FormFooter>{footer}</FormFooter>}
+      </div>
     </Panel>
   );
 }

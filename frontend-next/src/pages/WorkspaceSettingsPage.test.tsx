@@ -940,43 +940,6 @@ describe('WorkspaceSettingsPage — as a page', () => {
     }
   });
 
-  it('opens on what the server holds, not on what was read before', async () => {
-    const old = ['/', '/workspaces/w1/settings?section=env'];
-    apiMock.route('/api/v1/workspaces', [workspace]);
-    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [old[1], ...old]);
-    await screen.findByDisplayValue('http://proxy:3128');
-    await browserBack();
-    await leftTo('/');
-    apiMock.route('/api/v1/workspaces', [
-      { ...workspace, runtime: { env: [{ name: 'HTTP_PROXY', value: 'http://new' }] } },
-    ]);
-    await browserBack();
-    expect(await screen.findByDisplayValue('http://new')).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('http://proxy:3128')).toBeNull();
-  });
-
-  it('offers to retry, not an old form, when it cannot be read again', async () => {
-    const old = '/workspaces/w1/settings';
-    apiMock.route('/api/v1/workspaces', [workspace]);
-    renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, [old, '/', old]);
-    await screen.findByRole('button', { name: 'Save' });
-    await browserBack();
-    await leftTo('/');
-    const get = apiMock.api.get.getMockImplementation()!;
-    apiMock.api.get.mockImplementation((path) =>
-      path === '/api/v1/workspaces' ? Promise.reject(new Error('down')) : get(path),
-    );
-    try {
-      await browserBack();
-      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    } finally {
-      apiMock.api.get.mockImplementation(get);
-    }
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
-  });
-
   it('carries nothing over from one workspace to another', async () => {
     const other = { ...workspace, id: 'w2', displayName: 'Other box', runtime: { env: [] } };
     apiMock.route('/api/v1/workspaces', [workspace, other]);

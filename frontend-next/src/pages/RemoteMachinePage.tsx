@@ -39,7 +39,10 @@ function RemoteMachine({ id }: { id?: string }) {
   const ready = useLatch(!id || (remotes.isSuccess && remotes.isFetchedAfterMount));
   const remote = remotes.data?.data.find((r) => r.id === id);
 
-  const waiting = quota.isPending || !enabled || !ready || (id && !remote);
+  const blocked = quota.isPending || !enabled || (id && !remote);
+  // Meanwhile the cached one is shown, and the form starts over once read.
+  const locked = !blocked && !ready && !remotes.isError;
+  const waiting = blocked || (!ready && !locked);
   const rightsUnknown = quota.isError && !quota.data;
   const notLoaded = !quota.isPending && enabled && !ready && remotes.isError;
   const [tries, setTries] = useState(0); // see WorkspaceSettingsOf
@@ -47,6 +50,7 @@ function RemoteMachine({ id }: { id?: string }) {
   return (
     <FormPage
       key={tries}
+      locked={locked}
       tab="remote"
       icon={remote && <OpenedLogo target={targetFromRemote(remote)} size={28} />}
       title={id ? t('remote.edit') : t('remote.add')}
@@ -62,7 +66,7 @@ function RemoteMachine({ id }: { id?: string }) {
           }}
         />
       ) : (
-        <RemoteMachineForm opened={remote} />
+        <RemoteMachineForm key={String(locked)} opened={remote} />
       )}
     </FormPage>
   );

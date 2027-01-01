@@ -57,6 +57,8 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
   const toTarget = useWorkspaceTarget();
   const target = workspace && toTarget(workspace);
   const failed = !ready && workspaces.isError;
+  // Meanwhile the cached one is shown, and the form starts over once read.
+  const locked = !ready && !loading && !!workspace && !failed;
   // A new page per Retry: the title takes the focus back from the button. Not
   // one per failure, which a background poll repeats.
   const [tries, setTries] = useState(0);
@@ -64,6 +66,7 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
   return (
     <FormPage
       key={tries}
+      locked={locked}
       tab="workspaces"
       icon={target && <AppIcon icon={target.icon} os={target.os} size={28} />}
       title={
@@ -72,8 +75,8 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
           : t('portal.settings.menu')
       }
     >
-      {workspace && ready ? (
-        <WorkspaceSettings workspace={workspace} />
+      {workspace && (ready || locked) ? (
+        <WorkspaceSettings key={String(locked)} workspace={workspace} />
       ) : (
         <FormStatus
           pending={!ready}
