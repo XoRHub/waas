@@ -80,7 +80,7 @@ export function ImagePicker({
       {open && (
         <>
           {/* Mouse-only backdrop: keyboard users close with Escape (useEscape). */}
-          <div role="presentation" className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div role="presentation" className="fixed inset-0 z-15" onClick={() => setOpen(false)} />
           {/* In-flow, NOT absolutely positioned: dialog bodies are
               overflow-y-auto scrollers and would clip an absolute
               popover to a sliver. Expanding in place pushes the form

@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { useTitleMorph } from '@/hooks/useMorph';
 import { useToPortal } from '@/hooks/usePortalTabs';
+import { publishHeight } from '@/lib/publishHeight';
 
 /** Where the focus was when a panel gave way to the next one: an element
  * outside it, or the one of the next panel to take it. */
@@ -166,8 +167,10 @@ export function FormPanel({
   );
 }
 
-/** The buttons of a form and what they answered, in sight at the bottom of
- * the window. `className`: the margins that take it to the panel's edges
+const formFooterHeight = publishHeight('--form-footer-height');
+
+/** The buttons of a form and what they answered, in sight right above the
+ * footer of the page. `className`: the margins that take it to the panel's edges
  * where it stands inside the panel's padding. */
 export function FormFooter({
   className = '',
@@ -178,7 +181,8 @@ export function FormFooter({
 }) {
   return (
     <div
-      className={`form-page-footer sticky bottom-0 z-10 rounded-b-card bg-surface px-4 sm:px-9 ${className}`}
+      ref={formFooterHeight}
+      className={`form-page-footer sticky bottom-(--footer-height) z-10 rounded-b-card bg-surface px-4 sm:px-9 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line py-3 max-sm:[&>[role=alert]]:w-full">
         {children}

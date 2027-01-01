@@ -108,10 +108,13 @@ body {
   @apply focus-ring relative h-6 w-10.5 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:bg-surface before:transition-transform checked:bg-primary checked:before:translate-x-4.5 checked:before:bg-[var(--waas-switch-knob,var(--waas-surface))] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:before:transition-none forced-colors:appearance-auto forced-colors:before:hidden;
 }
 
-/* The buttons of a form page stay at the foot of the screen: a field reached
-   from the keyboard stops above them. */
-html:has(.form-page-footer) {
-  scroll-padding-bottom: 5rem;
+/* The footer, and the buttons of a form page above it, stay at the foot of the
+   window: what is reached from the keyboard stops above them, its focus ring
+   included. Their heights: publishHeight. */
+html {
+  scroll-padding-bottom: calc(
+    var(--footer-height, 0px) + var(--form-footer-height, 0px) + 0.5rem
+  );
 }
 
 /* A form locked for longer than a page takes to slide in dims. Not its footer
@@ -337,6 +340,25 @@ main :has(.fill-page:not([hidden] *)) {
 }
 :root:has([data-slide])::view-transition-old(root) {
   display: none;
+}
+/* The footer stays still above whatever moves: the page is behind it. Where the
+   next page has none, it fades once its own is gone, which would show through. */
+.page-footer {
+  view-transition-name: page-footer;
+}
+::view-transition-group(page-footer) {
+  z-index: 3;
+  animation: none;
+}
+::view-transition-new(page-footer) {
+  animation: none;
+}
+::view-transition-old(page-footer) {
+  display: none;
+}
+::view-transition-old(page-footer):only-child {
+  display: block;
+  animation: picture-out 130ms 130ms ease-in both;
 }
 /* A toast stays above the page that slides. One at a time, so one name; one
    that left is not shown again. */

@@ -6,6 +6,7 @@ import { createApiMock } from '@/test/apiMock';
 import { DEFAULT_BRANDING, storeBranding } from '@/lib/branding';
 import { useAuthStore } from '@/stores/authStore';
 import type { Branding } from '@/types';
+import { FormFooter } from './FormPage';
 import { PageFrame } from './PageFrame';
 
 const apiMock = createApiMock();
@@ -132,4 +133,42 @@ it('never shows again what a session read before the appearance changed', async 
   expect(await footer().findByRole('link', { name: /Handbook/ })).toBeInTheDocument();
   expect(footer().queryByText(/Wiki/)).toBeNull();
   expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/branding');
+});
+
+it('makes room for the footer and the buttons of a form, at the height they have', () => {
+  const observed = new Map<Element, () => void>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private resized: () => void) {}
+      observe = (element: Element) => observed.set(element, this.resized);
+      disconnect() {}
+    },
+  );
+  let height = 45;
+  const rect = vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockImplementation(() => ({ height }) as DOMRect);
+  const { unmount } = renderWithProviders(
+    <>
+      <FormFooter>Save</FormFooter>
+      <PageFrame />
+    </>,
+  );
+  const room = () =>
+    ['--footer-height', '--form-footer-height'].map((name) =>
+      document.documentElement.style.getPropertyValue(name),
+    );
+  expect(room()).toEqual(['45px', '45px']);
+
+  // Its links wrap on a second line.
+  height = 72.5;
+  observed.get(screen.getByRole('contentinfo'))!();
+  expect(room()).toEqual(['72.5px', '45px']);
+
+  // A session has neither.
+  unmount();
+  expect(room()).toEqual(['', '']);
+  rect.mockRestore();
+  vi.unstubAllGlobals();
 });
