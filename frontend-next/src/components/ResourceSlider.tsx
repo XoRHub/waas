@@ -1,5 +1,5 @@
-import { useTranslation } from 'react-i18next';
 import type { SliderBounds } from '@/lib/sizing';
+import { Field } from '@/pages/admin/templates/fields';
 
 export function ResourceSlider({
   label,
@@ -16,33 +16,29 @@ export function ResourceSlider({
   display: (v: number) => string;
   onChange: (v: number) => void;
 }) {
-  const { t } = useTranslation();
   // Browsers count the steps from min: a bound off the steps would shift them
   // all. The track is widened to whole steps, and its ends stand for the bounds.
   const min = Math.floor(bounds.min / step) * step;
   const max = Math.ceil(bounds.max / step) * step;
   return (
-    <label className="block">
-      <span className="flex items-baseline justify-between text-sm">
-        <span className="text-muted">{label}</span>
-        <span className="font-medium text-ink">{display(value)}</span>
-      </span>
-      <input
-        type="range"
-        className="mt-1 w-full"
-        min={min}
-        max={max}
-        step={step}
-        value={value <= bounds.min ? min : value >= bounds.max ? max : value}
-        aria-valuetext={display(value)}
-        onChange={(e) =>
-          onChange(Math.min(Math.max(Number(e.target.value), bounds.min), bounds.max))
-        }
-      />
-      <span className="flex justify-between text-xs text-muted">
-        <span>{display(bounds.min)}</span>
-        <span>{t('portal.max', { value: display(bounds.max) })}</span>
-      </span>
-    </label>
+    <Field label={label}>
+      <div className="flex items-center gap-2.5">
+        <input
+          type="range"
+          className="min-w-0 flex-1 sm:max-w-45"
+          min={min}
+          max={max}
+          step={step}
+          value={value <= bounds.min ? min : value >= bounds.max ? max : value}
+          aria-valuetext={display(value)}
+          onChange={(e) =>
+            onChange(Math.min(Math.max(Number(e.target.value), bounds.min), bounds.max))
+          }
+        />
+        <span aria-hidden="true" className="min-w-18 text-sm font-semibold text-ink">
+          {display(value)}
+        </span>
+      </div>
+    </Field>
   );
 }

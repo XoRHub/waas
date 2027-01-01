@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
-import { QuotaGauges } from './QuotaGauges';
+import { QuotaGauges, QuotaShares } from './QuotaGauges';
 
 const apiMock = createApiMock();
 vi.mock('@/lib/api', () => ({
@@ -98,4 +98,24 @@ it.each([
 ])('says what to do: %s', async (_, quota, message) => {
   open(quota);
   expect(await screen.findByRole('status')).toHaveTextContent(message);
+});
+
+it.each([
+  [59, 'bg-quota-1', '41 Gi will remain'],
+  [60, 'bg-quota-2', '40 Gi will remain'],
+  [85, 'bg-quota-3', '15 Gi will remain'],
+  [100, 'bg-quota-3', 'Nothing will remain'],
+  [125, '--waas-quota-full', 'Exceeds by 25 Gi'],
+])('a share that brings the quota to %i %% is %s', (total, color, text) => {
+  const display = (n: number) => `${n} Gi`;
+  const row = { label: 'Memory', limit: 100, others: 50, own: total - 50, display };
+  renderWithProviders(<QuotaShares rows={[row]} hint="" />);
+  const group = screen.getByRole('group', { name: 'Your quota' });
+  expect(group).toHaveTextContent(`${total} / 100 Gi`);
+  expect(group).toHaveTextContent(text);
+  const [others, own] = group.querySelectorAll<HTMLElement>('[style]');
+  const span = Math.max(total, 100);
+  expect(others!.style.width).toBe(`${(50 / span) * 100}%`);
+  expect(own!.style.width).toBe(`${((total - 50) / span) * 100}%`);
+  expect(own!.className).toContain(color);
 });

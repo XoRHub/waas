@@ -96,10 +96,6 @@
     },
     "cpu": "CPU",
     "memory": "Mémoire",
-    "max": "max {{value}}",
-    "quotaRemaining": "Quota restant : {{cpu}} / {{memory}}",
-    "quotaUnlimitedCpu": "CPU illimité",
-    "quotaUnlimitedMemory": "mémoire illimitée",
     "openWhere": "Où ouvrir votre espace de travail ?",
     "openWhereHint": "Modifiable à tout moment depuis votre profil.",
     "openSameTab": "Cet onglet",
@@ -356,8 +352,6 @@
       "addToleration": "Ajouter une tolération",
       "valueFromRef": "valeur issue d'une référence Secret/ConfigMap",
       "resources": "Ressources",
-      "customSizing": "Dimensionnement personnalisé",
-      "templateSizing": "Le dimensionnement du modèle s'applique.",
       "metadata": "Métadonnées",
       "labels": "Labels",
       "annotations": "Annotations",
@@ -369,6 +363,22 @@
       "environment": "Environnement",
       "schedule": "Planification",
       "nothingEditable": "Ce template ne délègue aucun réglage modifiable à l'exécution."
+    },
+    "size": {
+      "label": "Taille",
+      "template": "Celle du modèle",
+      "custom": "Personnalisée",
+      "customHint": "Dans la limite de votre politique",
+      "quota": "Votre quota",
+      "over": "Dépasse de {{value}}",
+      "none": "Il ne restera rien",
+      "left": "Il restera {{value}}",
+      "hint": "Clair : vos autres espaces actifs. Couleur : celui-ci.",
+      "cap": "Un espace a droit à {{size}} au plus.",
+      "stopped": "Cet espace est arrêté : il comptera à son démarrage.",
+      "sidecars": "Les services qui tournent à côté du bureau comptent aussi : {{size}}.",
+      "filesHint": "Clair : vos autres fichiers. Couleur : cet espace.",
+      "filesCounted": "Ce volume comptait déjà."
     },
     "create": {
       "steps": {
@@ -406,9 +416,6 @@
       "rightsAdmin": "En tant qu’administrateur, vous pouvez tout régler.",
       "rightsUser": "Selon le modèle et votre politique.",
       "rightsNone": "Rien : le modèle et votre politique fixent tout.",
-      "quotaWith": "Votre quota avec cet espace",
-      "quotaAfter": "Reste avec cet espace : {{cpu}} / {{memory}}",
-      "sidecars": "Les services qui tournent à côté du bureau comptent aussi : {{size}}.",
       "over": {
         "cpu": "Cet espace demande {{need}}, mais vous pouvez en utiliser {{max}} au plus.",
         "memory": "Cet espace demande {{need}} de mémoire, mais vous pouvez en utiliser {{max}} au plus.",

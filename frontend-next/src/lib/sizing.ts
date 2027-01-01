@@ -60,6 +60,56 @@ export const overheadSizing = (overhead?: Record<string, string>): Amounts => ({
 export const workspaceSizing = (ws: Workspace, tpl?: WorkspaceTemplate): Amounts =>
   ws.runtime?.resources ?? templateSizing(tpl);
 
+// Millicores and bytes; NaN for an amount nothing declares.
+export interface Sizes {
+  cpu: number;
+  memory: number;
+}
+export const parseSizing = ({ cpu, memory }: Amounts): Sizes => ({
+  cpu: cpu ? parseCpu(cpu) : NaN,
+  memory: memory ? parseMemory(memory) : NaN,
+});
+
+// What the template's pod runs beside the desktop (waas-agent, sidecars): the
+// quota counts it, the sliders do not size it.
+// shortcut: an init container run to completion that outweighs
+// desktop + sidecars is not counted (it depends on the slider value);
+// admission stays authoritative — upgrade if such templates appear.
+export const sidecarSizes = (tpl?: WorkspaceTemplate): Sizes => ({
+  cpu: parseCpu(tpl?.sidecarOverhead?.cpu ?? '0'),
+  memory: parseMemory(tpl?.sidecarOverhead?.memory ?? '0'),
+});
+
+// As on the server, the sidecars only join a size known in full.
+export const withSidecars = (size: Sizes, sidecars: Sizes): Sizes =>
+  Number.isNaN(size.cpu + size.memory)
+    ? size
+    : { cpu: size.cpu + sidecars.cpu, memory: size.memory + sidecars.memory };
+
+/** A capped resource, and what the user's other workspaces use of it. */
+export interface QuotaShare {
+  limit: number;
+  others: number;
+}
+
+// The compute quota as one workspace meets it. `counted` is what the quota's
+// `used` already holds of this one; `left`, the room for its slider. Both
+// undefined where the policy sets no aggregate cap.
+export function computeQuota(quota: QuotaStatus | undefined, sidecars: Sizes, counted?: Sizes) {
+  const share = (kind: keyof Sizes, parse: (q: string) => number): QuotaShare | undefined => {
+    const limit = quota?.limits?.[kind];
+    if (!limit) return undefined;
+    const used = parse(quota?.used?.[kind] ?? '0');
+    return { limit: parse(limit), others: Math.max(used - (counted?.[kind] || 0), 0) };
+  };
+  const shares = { cpu: share('cpu', parseCpu), memory: share('memory', parseMemory) };
+  const left = (kind: keyof Sizes) => {
+    const of = shares[kind];
+    return of && of.limit - of.others - sidecars[kind];
+  };
+  return { shares, left: { cpu: left('cpu'), memory: left('memory') } };
+}
+
 // What the user did not touch is never resized: that value stays on the
 // slider even outside today's bounds (the server enforces the caps).
 export const keepStored = (

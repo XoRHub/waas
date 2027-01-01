@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectivePhase, isTransient } from './lifecycle';
+import { effectivePhase, holdsCompute, isTransient } from './lifecycle';
 import type { Workspace } from '@/types';
 
 const ws = (phase: Workspace['phase'], paused: boolean): Workspace =>
@@ -37,6 +37,20 @@ describe('a refused pause', () => {
     expect(effectivePhase(pausing('Running', 'reload refused, the desktop keeps running'))).toBe(
       'Pausing',
     );
+  });
+});
+
+describe('holdsCompute', () => {
+  it.each([
+    ['Running', false, true],
+    ['Stopped', false, true], // by its schedule
+    ['Running', true, true], // still pausing
+    ['Failed', true, true],
+    ['Paused', true, false],
+    ['Pending', true, false], // created paused
+    ['Terminating', false, false],
+  ] as const)('%s, paused %s: %s', (phase, paused, holds) => {
+    expect(holdsCompute(ws(phase, paused))).toBe(holds);
   });
 });
 

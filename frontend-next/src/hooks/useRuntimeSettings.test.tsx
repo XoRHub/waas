@@ -272,12 +272,39 @@ describe('useRuntimeSettings', () => {
     }
   });
 
+  // 8 vCPU, 5 used. This one takes 2, and 0.5 beside the desktop.
+  it.each([
+    ['running', { phase: 'Running', paused: false }, '5 / 8 vCPU', '5000'],
+    ['paused, not in the used yet', { phase: 'Paused', paused: true }, '7.5 / 8 vCPU', '2500'],
+  ] as const)('shows the quota with it, and bounds it: %s', async (_what, state, shown, max) => {
+    apiMock.route('/api/v1/workspace-templates', [
+      {
+        ...template(['resources']),
+        limits: { cpu: '2', memory: '4Gi' },
+        sidecarOverhead: { cpu: '500m', memory: '0' },
+      },
+    ]);
+    apiMock.route('/api/v1/me/quota', {
+      policy: 'default',
+      limits: { cpu: '8' },
+      used: { cpu: '5' },
+    });
+    renderForm({ ...workspace(undefined), ...state });
+    // The template's size counts too.
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.queryAllByText(/will count when it starts/)).toHaveLength(state.paused ? 1 : 0);
+    await userEvent.click(screen.getByRole('radio', { name: /^Custom/ }));
+    const cpu = screen.getByRole('slider', { name: /CPU/ });
+    expect(cpu).toHaveAttribute('max', max);
+    fireEvent.change(cpu, { target: { value: max } });
+    expect(screen.getByText('Nothing will remain')).toBeInTheDocument();
+  });
+
   it('counts what was saved as stored, a cleared group included', async () => {
     const onApply = renderForm(
       workspace({ resources: { cpu: '1', memory: '1Gi' }, schedule: { timezone: 'UTC' } }),
     );
-    const sizing = await screen.findByRole('checkbox');
-    await userEvent.click(sizing);
+    await userEvent.click(await screen.findByRole('radio', { name: /^The template's/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
     await userEvent.clear(screen.getByDisplayValue('UTC'));
     await submit();
@@ -286,20 +313,20 @@ describe('useRuntimeSettings', () => {
     await submit();
     expect(onApply).toHaveBeenLastCalledWith(null);
     await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
-    // Ticked again: a change from the template sizing now stored.
-    await userEvent.click(sizing);
+    // Custom again: a change from the template sizing now stored.
+    await userEvent.click(screen.getByRole('radio', { name: /^Custom/ }));
     await submit();
     expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '1', memory: '1Gi' } });
   });
 
-  it('ticking custom sizing then Apply sends the displayed values', async () => {
+  it('choosing a custom size then Apply sends the displayed values', async () => {
     const onApply = renderForm(workspace(undefined));
-    await userEvent.click(await screen.findByRole('checkbox'));
+    await userEvent.click(await screen.findByRole('radio', { name: /^Custom/ }));
     await submit();
     expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '250m', memory: '512Mi' } });
   });
 
-  it('seeds from the template limits, and sends them only once sizing is ticked', async () => {
+  it('seeds from the template limits, and sends them only once a custom size is chosen', async () => {
     apiMock.route('/api/v1/workspace-templates', [
       {
         ...template(['resources']),
@@ -315,10 +342,10 @@ describe('useRuntimeSettings', () => {
     });
     try {
       const onApply = renderForm(workspace(undefined));
-      const tick = await screen.findByRole('checkbox');
+      const custom = await screen.findByRole('radio', { name: /^Custom/ });
       await submit();
       expect(onApply).toHaveBeenLastCalledWith(null);
-      await userEvent.click(tick);
+      await userEvent.click(custom);
       await waitFor(() =>
         expect(screen.getByRole('slider', { name: /CPU/ })).toHaveAttribute('max', '3000'),
       );
@@ -344,7 +371,7 @@ describe('useRuntimeSettings', () => {
         defaults: { memory: '2Gi' },
       });
       const onApply = renderForm(workspace(undefined));
-      await userEvent.click(await screen.findByRole('checkbox'));
+      await userEvent.click(await screen.findByRole('radio', { name: /^Custom/ }));
       const memory = screen.getByRole('slider', { name: /Memory/ });
       await waitFor(() => expect(memory).toHaveValue(String(parseMemory(sent))));
       fireEvent.change(screen.getByRole('slider', { name: /CPU/ }), { target: { value: '1500' } });

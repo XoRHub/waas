@@ -18,7 +18,6 @@ import {
   UserSettingsForm,
   delegatedSettings,
 } from '@/components/ProtocolTabs';
-import { ResourceSlider } from '@/components/ResourceSlider';
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { StepActions } from '@/components/StepActions';
@@ -45,7 +44,8 @@ import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { runtimeSections } from '@/dialogs/runtimeSections';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
-import { QuotaWith } from '@/sections/QuotaGauges';
+import { QuotaShares } from '@/sections/QuotaGauges';
+import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
 import type { EnvRow } from '@/lib/envRows';
 import { confirmPause } from '@/lib/lifecycle';
@@ -55,16 +55,20 @@ import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
   displayCpu,
   displayMemory,
+  formatCpu,
+  formatMemory,
   parseCpu,
   parseMemory,
   showQuantity,
+  showSizing,
   volumeLabel,
 } from '@/lib/quantity';
 import {
-  CPU_STEP,
-  MEM_STEP,
+  computeQuota,
   limitsFit,
   overCaps,
+  parseSizing,
+  sidecarSizes,
   sizingBounds,
   templateSizing,
   type SliderBounds,
@@ -77,6 +81,8 @@ type Step = (typeof STEPS)[number];
 /** What the user entered for one template: another template starts afresh. */
 interface Draft {
   template: string;
+  /** Its own size or the template's; null = not chosen. */
+  custom: boolean | null;
   cpu: number | null;
   memory: number | null;
   /** The chosen connection protocol, '' = the template's default. */
@@ -93,6 +99,7 @@ interface Draft {
 }
 const emptyDraft = (template: string): Draft => ({
   template,
+  custom: null,
   cpu: null,
   memory: null,
   chosen: '',
@@ -196,28 +203,8 @@ export function NewWorkspacePage() {
     : undefined;
   const q = quota.isSuccess ? quota.data.data : undefined;
 
-  // Remaining aggregate = policy aggregate cap minus current usage.
-  const remaining = (kind: 'cpu' | 'memory' | 'storage', parse: (s: string) => number) => {
-    const limit = q?.limits?.[kind];
-    if (!limit) return undefined;
-    return parse(limit) - parse(q?.used?.[kind] ?? '0');
-  };
-  // undefined = the policy sets no aggregate cap on that resource.
-  const cpuLeft = remaining('cpu', parseCpu);
-  const memLeft = remaining('memory', parseMemory);
-  // Room for the slider: the template's pod also runs containers beside
-  // the desktop (waas-agent, template sidecars), which the aggregate
-  // counts but the slider does not size.
-  // shortcut: an init container run to completion that outweighs
-  // desktop + sidecars is not subtracted (it depends on the slider value);
-  // admission stays authoritative — upgrade if such templates appear.
-  const room = (kind: 'cpu' | 'memory', parse: (s: string) => number) => {
-    const left = remaining(kind, parse);
-    const sidecar = template?.sidecarOverhead?.[kind];
-    return left === undefined || !sidecar ? left : left - parse(sidecar);
-  };
-
-  const left = { cpu: room('cpu', parseCpu), memory: room('memory', parseMemory) };
+  const sidecars = sidecarSizes(template);
+  const { shares, left } = computeQuota(q, sidecars);
   const { cpu: cpuBounds, memory: memBounds } = sizingBounds({
     image,
     quota: q,
@@ -226,28 +213,6 @@ export function NewWorkspacePage() {
     requests: template?.requests,
     left,
   });
-  // Nothing is sent while no slider moved and both limits fit. Otherwise both
-  // amounts are: a sizing replaces the template's whole block, and one left out
-  // would run without a limit. It sets requests = limits: the template's own
-  // requests, when lower, cannot be kept.
-  const keepTemplateSizing =
-    draft.cpu === null &&
-    draft.memory === null &&
-    limitsFit({ image, quota: q, limits: template?.limits, left });
-
-  // The quota moves while the form is open: a move stays within today's bounds.
-  const within = (v: number | null, b: SliderBounds) =>
-    v === null ? b.initial : Math.min(Math.max(v, b.min), b.max);
-  const cpuValue = within(draft.cpu, cpuBounds);
-  const memValue = within(draft.memory, memBounds);
-  // Read-only text: what the template really sizes, never clamped.
-  const tplSizing = templateSizing(template);
-
-  // Protocol section: what the template declares, gated by its override
-  // flags. The webhook re-validates server-side — this only mirrors it.
-  const tplProtocols = template?.protocols ?? [];
-  const protoNames = tplProtocols.map((p) => p.name);
-  const defaultProtocol = tplProtocols.find((p) => p.default)?.name ?? tplProtocols[0]?.name ?? '';
   const isAdmin = user?.role === 'admin';
   // Template ∩ policy gate, shared with the runtime settings tab
   // (lib/overrides mirrors the webhook; enforcement stays server-side).
@@ -257,6 +222,37 @@ export function NewWorkspacePage() {
       templateAllows: template?.allowedOverrides,
       policyAllows: q?.allowedOverrides,
     });
+  const resizable = canOverride('resources');
+  // Until the user chooses, the template's size while both its limits fit,
+  // and nothing is sent. A custom size sends both amounts: it replaces the
+  // template's whole block, and one left out would run without a limit. It
+  // sets requests = limits: the template's own requests, when lower, cannot
+  // be kept.
+  const custom =
+    resizable &&
+    (draft.custom ??
+      (draft.cpu !== null ||
+        draft.memory !== null ||
+        !limitsFit({ image, quota: q, limits: template?.limits, left })));
+
+  // The quota moves while the form is open: a move stays within today's bounds.
+  const within = (v: number | null, b: SliderBounds) =>
+    v === null ? b.initial : Math.min(Math.max(v, b.min), b.max);
+  const cpuValue = within(draft.cpu, cpuBounds);
+  const memValue = within(draft.memory, memBounds);
+  const sliderSize = { cpu: formatCpu(cpuValue), memory: formatMemory(memValue) };
+  // What the template really sizes, never clamped.
+  const templateSize = { ...image?.defaults, ...templateSizing(template) };
+  // The desktop's own sizing, as the server counts it.
+  const sizing = custom ? sliderSize : { ...(!resizable && sliderSize), ...templateSize };
+  const size = parseSizing(sizing);
+  const sizeText = showSizing(sizing) || t('portal.size.template');
+
+  // Protocol section: what the template declares, gated by its override
+  // flags. The webhook re-validates server-side — this only mirrors it.
+  const tplProtocols = template?.protocols ?? [];
+  const protoNames = tplProtocols.map((p) => p.name);
+  const defaultProtocol = tplProtocols.find((p) => p.default)?.name ?? tplProtocols[0]?.name ?? '';
   const protocolOverridable = canOverride('protocol');
   const effectiveProtocol = (protocolOverridable && draft.chosen) || defaultProtocol;
   const tab = protoNames.includes(draft.protoTab)
@@ -281,21 +277,16 @@ export function NewWorkspacePage() {
     q?.maxRunningWorkspaces != null && (q.runningWorkspaces ?? 0) >= q.maxRunningWorkspaces;
   const runningWorkspaces = (workspaces.data?.data ?? []).filter((ws) => !ws.paused);
 
-  // The desktop's own sizing, as the server counts it.
-  const resizable = canOverride('resources');
-  const cpuAmount = !resizable && tplSizing.cpu ? parseCpu(tplSizing.cpu) : cpuValue;
-  const memAmount = !resizable && tplSizing.memory ? parseMemory(tplSizing.memory) : memValue;
-  const sizeText = `${displayCpu(cpuAmount)} vCPU, ${displayMemory(memAmount)}`;
-  const overhead = {
-    cpu: parseCpu(template?.sidecarOverhead?.cpu ?? '0'),
-    memory: parseMemory(template?.sidecarOverhead?.memory ?? '0'),
-  };
   const homeSize =
     template?.homeVolume?.volumeClaimTemplate?.spec?.resources?.requests?.storage ??
     DEFAULT_HOME_SIZE;
   const attached = homeVolume ? attachableVolumes.find((v) => v.name === homeVolume) : undefined;
   // A retained volume already counts in the storage used.
   const addedStorage = persistentHome && !homeVolume ? parseMemory(homeSize) : 0;
+  const homeStorage = homeVolume ? parseMemory(attached?.size ?? '') : addedStorage;
+  const storageLimit = q?.limits?.storage;
+  const storageUsed = parseMemory(q?.used?.storage ?? '0');
+  const storageLeft = storageLimit ? parseMemory(storageLimit) - storageUsed : undefined;
 
   // Until all of this is known, the steps to skip are not.
   const loading =
@@ -311,9 +302,8 @@ export function NewWorkspacePage() {
     template && !loading
       ? overCaps(
           {
-            cpu: cpuAmount,
-            memory: memAmount,
-            storage: homeVolume ? parseMemory(attached?.size ?? '') : addedStorage,
+            ...size,
+            storage: homeStorage,
           },
           {
             // Without a running slot left it can still be created paused, which
@@ -330,7 +320,7 @@ export function NewWorkspacePage() {
             ],
             storage: [
               perWorkspace('home', parseMemory),
-              addedStorage > 0 ? remaining('storage', parseMemory) : undefined,
+              addedStorage > 0 ? storageLeft : undefined,
             ],
           },
         )
@@ -342,7 +332,7 @@ export function NewWorkspacePage() {
     ...(noWorkspaceLeft ? [t('portal.quotaFullWorkspaces')] : []),
     ...over.map(({ kind, need, max }) => {
       const show = (n: number) => (kind === 'cpu' ? `${displayCpu(n)} vCPU` : displayMemory(n));
-      const free = kind === 'storage' ? remaining(kind, parseMemory) : left[kind];
+      const free = kind === 'storage' ? storageLeft : left[kind];
       // Room can be made in the quota, not in what one workspace may use.
       const advice =
         free === undefined || Math.max(free, 0) > max
@@ -371,7 +361,7 @@ export function NewWorkspacePage() {
     annotations: draft.annotations,
     cpu: cpuValue,
     memory: memValue,
-    keepTemplateSizing,
+    keepTemplateSizing: !custom,
     canOverride,
     paramsAllowList,
     settingsAllowList,
@@ -513,51 +503,19 @@ export function NewWorkspacePage() {
     </>
   );
 
-  const showLeft = (cpu: number | undefined, memory: number | undefined) => ({
-    cpu: cpu === undefined ? t('portal.quotaUnlimitedCpu') : `${displayCpu(cpu)} vCPU`,
-    memory: memory === undefined ? t('portal.quotaUnlimitedMemory') : displayMemory(memory),
-  });
-  const after = (room: number | undefined, amount: number) =>
-    room === undefined ? undefined : Math.max(room - amount, 0);
   const sizeContent = (
-    <div className="max-w-xl space-y-5">
-      <p className="text-xs text-muted">{t('portal.advancedModeHint')}</p>
-      <ResourceSlider
-        label={t('portal.cpu')}
-        value={cpuValue}
-        bounds={cpuBounds}
-        step={CPU_STEP}
-        display={(v) => `${displayCpu(v)} vCPU`}
-        onChange={(cpu) => patch({ cpu })}
-      />
-      <ResourceSlider
-        label={t('portal.memory')}
-        value={memValue}
-        bounds={memBounds}
-        step={MEM_STEP}
-        display={displayMemory}
-        onChange={(memory) => patch({ memory })}
-      />
-      {(cpuLeft !== undefined || memLeft !== undefined) && (
-        <div className="space-y-1 text-sm text-muted">
-          <p>{t('portal.quotaRemaining', showLeft(cpuLeft, memLeft))}</p>
-          <p className="font-semibold text-ink">
-            {t(
-              'portal.create.quotaAfter',
-              showLeft(after(left.cpu, cpuValue), after(left.memory, memValue)),
-            )}
-          </p>
-          {(overhead.cpu > 0 || overhead.memory > 0) && (
-            <p>
-              {t('portal.create.sidecars', {
-                size: `${displayCpu(overhead.cpu)} vCPU, ${displayMemory(overhead.memory)}`,
-              })}
-            </p>
-          )}
-        </div>
-      )}
-      <QuotaWith adds={{ cpu: cpuValue + overhead.cpu, memory: memValue + overhead.memory }} />
-    </div>
+    <SizeSection
+      custom={custom}
+      onCustom={(custom) => patch({ custom })}
+      templateSize={templateSize}
+      size={size}
+      bounds={{ cpu: cpuBounds, memory: memBounds }}
+      onSize={patch}
+      image={image}
+      quota={q}
+      shares={shares}
+      sidecars={sidecars}
+    />
   );
 
   const optionTabs: PanelTab[] = [
@@ -760,7 +718,25 @@ export function NewWorkspacePage() {
           volumeChoice(v.name, v.originWorkspace || t('volumes.unknownOrigin'), volumeLabel(v)),
         )}
       </fieldset>
-      <QuotaWith adds={{ storage: addedStorage }} />
+      {storageLimit && (
+        <QuotaShares
+          rows={[
+            {
+              label: t('portal.quotaStorage'),
+              limit: parseMemory(storageLimit),
+              others: storageUsed - (homeVolume ? homeStorage : 0),
+              own: homeStorage,
+              display: displayMemory,
+            },
+          ]}
+          hint={
+            <p>
+              {t('portal.size.filesHint')}
+              {homeVolume && ` ${t('portal.size.filesCounted')}`}
+            </p>
+          }
+        />
+      )}
     </div>
   );
 
@@ -800,8 +776,8 @@ export function NewWorkspacePage() {
             resizable
               ? sizeText
               : t('portal.fixedSizing', {
-                  cpu: displayCpu(cpuAmount),
-                  memory: displayMemory(memAmount),
+                  cpu: displayCpu(size.cpu),
+                  memory: displayMemory(size.memory),
                 }),
           ],
         ]),
