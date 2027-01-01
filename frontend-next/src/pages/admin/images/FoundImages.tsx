@@ -67,12 +67,13 @@ export const FoundImages = memo(function FoundImages({
           </p>
           {shown.length > 0 && (
             // Its own scroll, header pinned: a catalog can hold hundreds of rows.
+            // In the height left in the window, or its basis when that is less.
             <div
               ref={table}
               onScrollCapture={(e) =>
                 keep(queryClient, scrollName, (e.target as Element).scrollTop)
               }
-              className="[&>div]:max-h-[max(20rem,calc(100dvh-26rem))] [&>div]:overflow-y-auto [&>div]:scroll-pt-10 [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface"
+              className="fill-page flex min-h-0 shrink-0 grow basis-80 flex-col sm:basis-48 [&>div]:mt-0 [&>div]:overflow-y-auto [&>div]:scroll-pt-10 [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface"
             >
               <DenseTable
                 actions={false}

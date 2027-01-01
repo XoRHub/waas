@@ -114,6 +114,20 @@ html:has(.form-page-footer) {
   scroll-padding-bottom: 5rem;
 }
 
+/* What is marked .fill-page takes the height left in the page: everything
+   around it, up to <main>, hands its free height down. Not from a hidden tab. */
+main:has(.fill-page:not([hidden] *)),
+main :has(.fill-page:not([hidden] *)) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  /* An aside under it keeps its own height. */
+  &.grid {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+}
+
 /* Workspace and remote machine cards. The card sets --stage, its state color. */
 @utility card-grid {
   @apply grid grid-cols-[repeat(auto-fill,minmax(min(16.25rem,100%),1fr))] gap-5;

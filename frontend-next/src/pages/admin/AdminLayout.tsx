@@ -53,11 +53,11 @@ export function AdminLayout() {
   useEvents(); // live fleet updates (SSE), polling as fallback
 
   return (
-    <div className="flex-1">
+    <div className="flex flex-1 flex-col">
       <ScrollRestoration getKey={byPath} />
       <PortalHeader active="admin" remoteEnabled={remoteEnabled} onSelect={toPortal} />
       {/* Narrow screens: the sections wrap above the page. */}
-      <div className="flex flex-col gap-4 px-3 py-6 sm:px-5 md:px-10 md:py-9 lg:flex-row lg:items-start lg:gap-6">
+      <div className="flex flex-1 flex-col gap-4 px-3 py-6 sm:px-5 md:px-10 md:py-9 lg:flex-row lg:items-start lg:gap-6">
         <nav
           aria-label={t('admin.title')}
           className="panel flex shrink-0 flex-wrap gap-1 p-2.5 lg:sticky lg:top-6 lg:w-52 lg:flex-col"
@@ -77,7 +77,7 @@ export function AdminLayout() {
             </NavLink>
           ))}
         </nav>
-        <main ref={main} className="min-w-0 flex-1">
+        <main ref={main} className="min-w-0 flex-1 lg:self-stretch">
           <Outlet />
         </main>
       </div>
