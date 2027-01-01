@@ -417,6 +417,15 @@ func catalogSourceToModel(c *waasv1alpha2.ImageCatalogSpec) *model.CatalogSource
 
 // AdminUpsertImage creates or updates a WorkspaceImage.
 func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, name string, in UpsertImageInput) (*model.CatalogImage, error) {
+	return s.writeImage(ctx, actor, name, in, false)
+}
+
+// AdminCreateImage creates a WorkspaceImage under a name that must be free.
+func (s *GovernanceService) AdminCreateImage(ctx context.Context, actor Actor, name string, in UpsertImageInput) (*model.CatalogImage, error) {
+	return s.writeImage(ctx, actor, name, in, true)
+}
+
+func (s *GovernanceService) writeImage(ctx context.Context, actor Actor, name string, in UpsertImageInput, createOnly bool) (*model.CatalogImage, error) {
 	if name == "" || in.DisplayName == "" || len(in.Protocols) == 0 {
 		return nil, apierror.BadRequest("name, displayName and protocols are required")
 	}
@@ -471,14 +480,19 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 	// moved — display-field edits must not refetch (same rule as the
 	// watch path's source discriminant).
 	needsSync := true
-	img, err := s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) {
-		// An entry that was not eligible before (exact-image mode, or no
-		// catalog block: nothing forbids carrying one) syncs too — this is
-		// the first time it ever could, even if the catalog block itself
-		// is byte-identical.
-		needsSync = !reflect.DeepEqual(img.Spec.Catalog, spec.Catalog) || !catalogSyncEligible(img)
-		img.Spec = spec
-	})
+	// A creation goes straight to the create below, which refuses a taken name.
+	var img *waasv1alpha2.WorkspaceImage
+	err = apierror.NotFound("catalog image not found")
+	if !createOnly {
+		img, err = s.updateImage(ctx, name, func(img *waasv1alpha2.WorkspaceImage) {
+			// An entry that was not eligible before (exact-image mode, or no
+			// catalog block: nothing forbids carrying one) syncs too — this is
+			// the first time it ever could, even if the catalog block itself
+			// is byte-identical.
+			needsSync = !reflect.DeepEqual(img.Spec.Catalog, spec.Catalog) || !catalogSyncEligible(img)
+			img.Spec = spec
+		})
+	}
 	switch {
 	case apierror.IsNotFound(err):
 		img = &waasv1alpha2.WorkspaceImage{
@@ -486,6 +500,9 @@ func (s *GovernanceService) AdminUpsertImage(ctx context.Context, actor Actor, n
 			Spec:       spec,
 		}
 		if err := s.kube.Create(ctx, img); err != nil {
+			if apierrors.IsAlreadyExists(err) {
+				return nil, apierror.Conflict(fmt.Sprintf("catalog image %q already exists", name))
+			}
 			return nil, fmt.Errorf("creating workspace image %s: %w", name, err)
 		}
 		s.audit.Record(ctx, actor, "catalog.image_created", "workspaceimage", name, "image="+in.Image)
@@ -898,7 +915,10 @@ func (s *GovernanceService) AdminKnownGroups(ctx context.Context) ([]string, err
 	}
 	out := make([]string, 0, len(set))
 	for g := range set {
-		out = append(out, g)
+		// Not offered: a user's groups take no name containing a comma.
+		if !strings.Contains(g, ",") {
+			out = append(out, g)
+		}
 	}
 	sort.Strings(out)
 	return out, nil

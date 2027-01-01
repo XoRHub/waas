@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/xorhub/waas/api-server/internal/apierror"
 	"github.com/xorhub/waas/api-server/internal/database"
 	"github.com/xorhub/waas/api-server/internal/model"
 	"github.com/xorhub/waas/api-server/internal/repository"
@@ -140,5 +143,33 @@ func TestLoginPreservesConcurrentDeactivationAndDemotion(t *testing.T) {
 	}
 	if stored.LastLoginAt == nil {
 		t.Fatal("the login stamp itself must still land")
+	}
+}
+
+// The sign-in name is recorded as submitted, by someone not yet known: the
+// audit entry keeps one bounded line of it, and a name no column can hold
+// is an unknown account like any other.
+func TestLoginRecordsABoundedSingleLineName(t *testing.T) {
+	svc, _ := newAuthFixture(t, nil)
+	ctx := context.Background()
+	for name, username := range map[string]string{
+		"long":        strings.Repeat("é", 5000),
+		"line breaks": "jane\r\ndoe\u2028\u202e",
+		"NUL":         "jane\x00doe",
+		"not UTF-8":   "jane\xffdoe",
+	} {
+		if _, err := svc.Login(ctx, username, "whatever", "1.2.3.4"); !apierror.IsUnauthorized(err) {
+			t.Fatalf("%s: want invalid credentials, got %v", name, err)
+		}
+	}
+	logs, total, err := svc.audit.List(ctx, repository.AuditFilter{Action: "user.login_failed"}, 1, 10)
+	if err != nil || total != 4 {
+		t.Fatalf("want 4 entries, got %d (%v)", total, err)
+	}
+	for _, e := range logs {
+		if n := utf8.RuneCountInString(e.ActorUsername); n == 0 || n > maxAuditActorRunes ||
+			strings.ContainsFunc(e.ActorUsername, forbiddenInDisplayName) {
+			t.Fatalf("stored actor name: %q", e.ActorUsername)
+		}
 	}
 }

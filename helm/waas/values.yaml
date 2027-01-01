@@ -616,7 +616,7 @@ apiServer:
     frontendURL: "/"
     # -- OIDC scopes requested at login. Most IdPs ship groups in their default profile scope mapping.
     scopes: [openid, profile, email]
-    # -- Claim name carrying the IdP's groups.
+    # -- Claim name carrying the IdP's groups. Group names containing a comma are not supported and are ignored.
     groupsClaim: groups
     # For a platform that gets SSO after local accounts exist: name a
     # claim that carries, for each person, the username of the local

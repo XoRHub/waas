@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -199,10 +201,21 @@ func (s *OIDCService) identityFromClaims(subject string, claims map[string]any) 
 	}
 	// Group claims arrive as []any of strings (JSON array).
 	if raw, ok := claims[s.cfg.GroupsClaim].([]any); ok {
+		var ignored []string
 		for _, g := range raw {
-			if name, ok := g.(string); ok && name != "" {
+			name, ok := g.(string)
+			switch {
+			case !ok || name == "":
+			case strings.Contains(name, ","):
+				// Ignored rather than refused: a login never fails over a group.
+				ignored = append(ignored, name)
+			default:
 				id.Groups = append(id.Groups, name)
 			}
+		}
+		if len(ignored) > 0 {
+			slog.Warn("ignoring identity provider groups: group names containing a comma are not supported",
+				"username", id.Username, "groups", ignored)
 		}
 	}
 	if s.cfg.LinkClaim != "" {

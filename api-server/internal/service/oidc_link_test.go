@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -380,5 +382,27 @@ func TestSyncUserAuditsRoleSync(t *testing.T) {
 	}
 	if n := auditCount(t, svc, "user.role_synced_oidc", "u-root"); n != 1 {
 		t.Fatalf("an unchanged role is not an event, got %d entries", n)
+	}
+}
+
+// A group the platform cannot store is left out; the others, and the login,
+// are unaffected. One log line says which, however many.
+func TestIdentityIgnoresGroupsContainingAComma(t *testing.T) {
+	var logged strings.Builder
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	svc := &OIDCService{cfg: config.OIDCConfig{GroupsClaim: "groups"}}
+	id := svc.identityFromClaims("sub", map[string]any{"groups": []any{"devs", "CN=ops,OU=teams", "", 7, "a,b", "qa"}})
+	if !slices.Equal(id.Groups, []string{"devs", "qa"}) {
+		t.Fatalf("groups: %v", id.Groups)
+	}
+	if out := logged.String(); strings.Count(out, "level=WARN") != 1 ||
+		!strings.Contains(out, "CN=ops,OU=teams") || !strings.Contains(out, "a,b") {
+		t.Fatalf("want one warning naming both groups, got %q", out)
+	}
+	if svc.identityFromClaims("sub", map[string]any{"groups": []any{"devs"}}); strings.Count(logged.String(), "level=WARN") != 1 {
+		t.Fatalf("no ignored group, no warning: %q", logged.String())
 	}
 }

@@ -1190,3 +1190,14 @@ func TestDeriveProtocols(t *testing.T) {
 		})
 	}
 }
+
+// A group no account can be given is not offered for one.
+func TestKnownGroupsLeaveOutNamesContainingAComma(t *testing.T) {
+	gov := newGovernanceFixture(t,
+		[]model.User{{ID: "u1", Username: "u1", Groups: []string{"devs"}}},
+		[]waasv1alpha2.WorkspacePolicy{pol("p", 1, 1, group("ops"), group("CN=ops,OU=teams"))})
+	got, err := gov.AdminKnownGroups(context.Background())
+	if err != nil || !slices.Equal(got, []string{"devs", "ops"}) {
+		t.Fatalf("known groups: %v (%v)", got, err)
+	}
+}

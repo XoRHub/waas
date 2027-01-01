@@ -85,6 +85,7 @@ admin    GET    /api/v1/audit-logs
 admin    GET    /api/v1/sessions
 admin    GET    /api/v1/admin/users/{id}/effective-policy
 admin    GET    /api/v1/admin/images
+admin    POST   /api/v1/admin/images/{name}
 admin    PUT    /api/v1/admin/images/{name}
 admin    POST   /api/v1/admin/images/{name}/enable
 admin    POST   /api/v1/admin/images/{name}/disable
