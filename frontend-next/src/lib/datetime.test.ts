@@ -44,5 +44,10 @@ it.each([
   [new Date(2026, 11, 24, 15, 40), /^24 déc\. 2026, 15:40:00$/],
 ])('dates %s', (at, text) => {
   const now = new Date(2026, 11, 30, 10, 0);
-  expect(formatWhen(at.toISOString(), 'fr', now)).toMatch(text);
+  expect(formatWhen(at.toISOString(), 'fr', undefined, now)).toMatch(text);
+});
+
+it('leaves the seconds out when asked', () => {
+  const at = new Date(2026, 11, 30, 9, 42, 7);
+  expect(formatWhen(at.toISOString(), 'fr', 'short', at)).toBe('Aujourd’hui, 09:42');
 });

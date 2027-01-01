@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { neverDue, showDuration } from '@/lib/duration';
+import { rightLabels } from '@/lib/overrides';
 import { displayMemory, parseMemory, showQuantity, showSizing } from '@/lib/quantity';
 import type { PolicyInput } from './policyYaml';
 
@@ -67,7 +68,7 @@ export const overridesRow = (t: TFunction, policy: PolicyInput): Row => [
   tp(t, 'overrides'),
   !policy.overrides
     ? tp(t, 'overridesTemplate')
-    : policy.overrides.allowedFields.join(', ') || tp(t, 'nothing'),
+    : rightLabels(t, policy.overrides.allowedFields).join(', ') || tp(t, 'nothing'),
 ];
 
 /** How many workspaces, how much storage, for how long. */

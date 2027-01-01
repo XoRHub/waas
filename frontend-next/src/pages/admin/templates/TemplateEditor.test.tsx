@@ -1017,6 +1017,22 @@ describe('TemplateEditor — a new template, step by step', () => {
     expect(summary.queryByText(/^KasmVNC is experimental/)).toBeNull();
   });
 
+  it('previews the card as the portal shows it: its state and its protocol badge', async () => {
+    apiMock.route('/api/v1/meta/protocols', protocolMeta);
+    const description = 'A hardened browser, for a throwaway session.';
+    renderNew({
+      ...initial,
+      image: 'img:1',
+      description,
+      protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
+    });
+    const card = within(screen.getByRole('heading', { name: tp.preview }).closest('section')!);
+    expect(card.getByText(en.portal.phase.Running)).toBeInTheDocument();
+    expect(card.getByText(description)).toHaveClass('truncate');
+    expect(card.getByText('KasmVNC')).toHaveClass('bg-ink');
+    expect(await card.findByText(tp.experimental)).toHaveClass('sr-only');
+  });
+
   it('previews on the access step what the user will be able to change', async () => {
     apiMock.route('/api/v1/meta/override-fields', [
       { name: 'resources', description: '' },

@@ -5,6 +5,7 @@ import { DialogActions } from '@/components/DialogActions';
 import { Icon } from '@/components/Icon';
 import { StateChip } from '@/components/StatusBadge';
 import type { useAdminDeleteWorkspace } from '@/hooks/useApi';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { actionLabel } from '@/lib/audit';
 import { formatDate, formatDateTime } from '@/lib/datetime';
 import { ownerFullLabel } from '@/lib/owner';
@@ -101,10 +102,13 @@ export function DeleteButton({
   label,
   disabled,
   onClick,
+  quiet,
 }: {
   label: string;
   disabled: boolean;
   onClick: () => void;
+  /** Red only once pointed at or focused. */
+  quiet?: boolean;
 }) {
   return (
     <button
@@ -113,7 +117,9 @@ export function DeleteButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="btn px-2 text-danger hover:bg-error-bg"
+      className={`btn px-2 hover:bg-error-bg ${
+        quiet ? 'text-muted hover:text-danger focus-visible:text-danger' : 'text-danger'
+      }`}
     >
       <Icon name="trash" />
     </button>
@@ -173,10 +179,10 @@ export function ActionName({ code }: { code: string }) {
 
 /** The day in the table, the full instant on hover. */
 export function DateCell({ iso }: { iso: string }) {
-  const { i18n } = useTranslation();
+  const language = usePageLanguage();
   return (
     <td className="whitespace-nowrap" title={formatDateTime(iso)}>
-      {formatDate(iso, i18n.language)}
+      {formatDate(iso, language)}
     </td>
   );
 }

@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 /**
  * canOverrideField mirrors the webhook's override gate for DISPLAY:
  * a field is overridable when the template allows it AND the policy
@@ -47,4 +49,13 @@ export const RIGHT_GROUPS: readonly (readonly [label: string, fields: readonly s
   ['portal.runtime.environment', ['env']],
   ['portal.runtime.metadata', ['metadata']],
   ['portal.runtime.placement', ['nodeSelector', 'tolerations']],
+];
+
+/** The override fields in words, each group once. */
+export const rightLabels = (t: TFunction, allowed: readonly string[]): string[] => [
+  ...RIGHT_GROUPS.flatMap(([label, fields]) =>
+    fields.some((field) => allowed.includes(field)) ? [t(label)] : [],
+  ),
+  // A field the groups do not name yet keeps its own name.
+  ...allowed.filter((field) => !RIGHT_GROUPS.some(([, fields]) => fields.includes(field))),
 ];

@@ -2,7 +2,8 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAdminUsage, useDeleteUser, useUsers } from '@/hooks/useApi';
-import { formatDateTime } from '@/lib/datetime';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
+import { formatWhen } from '@/lib/datetime';
 import { fold } from '@/lib/fuzzy';
 import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import { Gauge, amountGauge, usageGauges } from '@/sections/QuotaGauges';
@@ -61,6 +62,7 @@ export function DeleteUserDialog({
 
 export function UsersPage() {
   const { t } = useTranslation();
+  const language = usePageLanguage();
   const tp = (key: string, params?: Record<string, string | number>) =>
     t(`admin.usersPage.${key}`, params ?? {});
   const users = useUsers();
@@ -129,7 +131,8 @@ export function UsersPage() {
                   'vCPU',
                   tp('memory'),
                   t('portal.quotaStorage'),
-                  tp('lastLogin'),
+                  // On one line, whatever the width.
+                  tp('lastLogin').replaceAll(' ', '\u00a0'),
                 ]}
               >
                 {shown.map((user) => {
@@ -206,7 +209,9 @@ export function UsersPage() {
                       <td className="min-w-24 whitespace-nowrap">{compute('memory')}</td>
                       <td className="min-w-28">{amount(2)}</td>
                       <td className="whitespace-nowrap">
-                        {formatDateTime(user.lastLoginAt, { fallback: tp('never') })}
+                        {user.lastLoginAt
+                          ? formatWhen(user.lastLoginAt, language, 'short')
+                          : tp('never')}
                       </td>
                       <td>
                         <div className="flex items-center justify-end gap-1">

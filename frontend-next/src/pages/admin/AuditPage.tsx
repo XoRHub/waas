@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { useAuditLogs, useUser, useUsers } from '@/hooks/useApi';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { AUDIT_GROUPS, actionLabel, detailName, resourceLabel, systemActor } from '@/lib/audit';
 import { dayBound, formatDateTime, formatWhen } from '@/lib/datetime';
 import type { AuditLog, User } from '@/types';
@@ -35,7 +36,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function AuditPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const language = usePageLanguage();
   const tp = (key: string, params?: Record<string, string | number>) =>
     t(`admin.auditPage.${key}`, params ?? {});
   const [params, setParams] = useSearchParams();
@@ -177,7 +179,7 @@ export function AuditPage() {
               {entries.map((entry) => (
                 <tr key={entry.id} className="border-t border-line align-top">
                   <td className="whitespace-nowrap" title={formatDateTime(entry.occurredAt)}>
-                    {formatWhen(entry.occurredAt, i18n.language)}
+                    {formatWhen(entry.occurredAt, language)}
                   </td>
                   <Who entry={entry} accounts={accounts} />
                   <td className="min-w-44">

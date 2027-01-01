@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon';
 import { SkeletonGrid } from '@/components/SkeletonGrid';
 import { DeleteVolumeDialog } from '@/dialogs/DeleteVolumeDialog';
 import { useDeleteVolume, useQuota, useVolumes } from '@/hooks/useApi';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { formatDateTime, formatDaysAgo } from '@/lib/datetime';
 import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
 import { toastSuccess } from '@/stores/toastStore';
@@ -12,7 +13,8 @@ import type { RetainedVolume } from '@/types';
 // VolumesSection: the user's retained volumes — origin, size, date, reuse
 // and deletion (server checks ownership, every deletion is audited).
 export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const language = usePageLanguage();
   const volumes = useVolumes();
   const removeVolume = useDeleteVolume();
   const [deleting, setDeleting] = useState<RetainedVolume | null>(null);
@@ -46,9 +48,7 @@ export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) 
                 {originOf(v)}
               </h2>
               {v.retainedAt && (
-                <p>
-                  {t('volumes.retainedAgo', { ago: formatDaysAgo(v.retainedAt, i18n.language) })}
-                </p>
+                <p>{t('volumes.retainedAgo', { ago: formatDaysAgo(v.retainedAt, language) })}</p>
               )}
               <p>
                 {showQuantity(v.size, parseMemory, displayMemory)}

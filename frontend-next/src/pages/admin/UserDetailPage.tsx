@@ -24,7 +24,8 @@ import {
   useTemplates,
   useUser,
 } from '@/hooks/useApi';
-import { formatDateTime } from '@/lib/datetime';
+import { usePageLanguage } from '@/hooks/usePageLanguage';
+import { formatDateTime, formatWhen } from '@/lib/datetime';
 import { resourceLabel } from '@/lib/audit';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel } from '@/lib/owner';
@@ -126,6 +127,7 @@ function Listed<T>({
 
 function Account({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useTranslation();
+  const language = usePageLanguage();
   const tp = (key: string, params?: Record<string, string>) =>
     t(`admin.usersPage.${key}`, params ?? {});
   const tf = (key: string, params?: Record<string, string>) =>
@@ -173,7 +175,10 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
           rows={[
             [tp('role'), tp(user.role === 'admin' ? 'roleAdmin' : 'roleUser')],
             [tp('groups'), user.groups?.join(', ') || tp('noGroups')],
-            [tp('lastLogin'), formatDateTime(user.lastLoginAt, { fallback: tp('never') })],
+            [
+              tp('lastLogin'),
+              user.lastLoginAt ? formatWhen(user.lastLoginAt, language, 'short') : tp('never'),
+            ],
           ]}
         />
       </section>
