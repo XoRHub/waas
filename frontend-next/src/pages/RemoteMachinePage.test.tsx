@@ -583,7 +583,7 @@ describe('RemoteMachinePage', () => {
             kind: 'enum',
             enum: ['any', 'nla', 'tls', 'rdp'],
             default: 'any',
-            tier: 'ui',
+            tier: 'advanced',
             category: 'security',
           },
         ],
@@ -608,6 +608,7 @@ describe('RemoteMachinePage', () => {
       await userEvent.type(password(), 'pw');
       await goTo('Settings');
       const security = () => screen.getByRole('combobox', { name: 'security' });
+      await userEvent.click(screen.getByRole('button', { name: en.protocolTabs.showAdvanced }));
       await userEvent.selectOptions(security(), 'tls');
       await userEvent.click(stepButton('Credentials'));
       await waitFor(() => expect(step()).toBe('Credentials'));
