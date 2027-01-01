@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   DesktopPane,
@@ -12,7 +12,9 @@ import { SessionOverlay } from '@/components/SessionOverlay';
 import { useRemoteWorkspaces, useWakeRemoteWorkspace } from '@/hooks/useApi';
 import { useLatest } from '@/hooks/useLatest';
 import { useToPortal } from '@/hooks/usePortalTabs';
+import { useMorph } from '@/hooks/useMorph';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
+import { useRevealed } from '@/hooks/useRevealed';
 import { useWorkspaceBoot } from '@/hooks/useWorkspaceBoot';
 import { targetFromRemote, type SessionTarget } from '@/lib/target';
 import type { RemoteWorkspace, SessionCapabilities } from '@/types';
@@ -142,6 +144,8 @@ function DesktopView({
     capabilities: SessionCapabilities;
     protocol: string;
   } | null>(null);
+  const morph = useMorph(useLocation().pathname, 'desktop');
+  const revealed = useRevealed(state === 'connected', !!morph);
   // A later reconnection is a wait of its own.
   const [opening, setOpening] = useState(true);
   const onStateChange = useCallback((s: ConnectionState) => {
@@ -179,9 +183,8 @@ function DesktopView({
     // The whole page goes back into the card once the desktop fills it; until
     // then the loader's small screen has the name.
     <div
-      className={`relative h-screen overflow-hidden ${
-        state === 'connected' ? '[view-transition-name:workspace-open]' : ''
-      }`}
+      className="relative h-screen overflow-hidden"
+      style={{ viewTransitionName: revealed ? morph : undefined }}
     >
       <DesktopPane
         ref={pane}
@@ -191,6 +194,7 @@ function DesktopView({
         onUpstreamUnreachable={markUnreachable}
         onCapabilities={onCapabilities}
         sound={audioWish[0]}
+        hold={!revealed}
         // Grabbing focus IS the feature: a remote desktop that does not
         // receive keystrokes on open is broken, not accessible.
         // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -199,13 +203,13 @@ function DesktopView({
         // cannot outlive its token's expiry on its own).
         loader={{
           ...lookOf(target),
-          morph: true,
+          morph,
           since: opening ? since : undefined,
           onBack: back,
           action: { label: t('app.retry'), onClick: () => pane.current?.reconnect() },
         }}
       />
-      {state === 'connected' && (
+      {revealed && (
         <SessionOverlay
           target={target}
           remote={remote}
@@ -223,9 +227,10 @@ function DesktopView({
 
 // The loader alone, before there is anything to connect to.
 function BootScreen(props: ComponentProps<typeof SessionLoader>) {
+  const morph = useMorph(useLocation().pathname, 'desktop');
   return (
     <div className="relative h-screen">
-      <SessionLoader morph {...props} />
+      <SessionLoader morph={morph} {...props} />
     </div>
   );
 }
