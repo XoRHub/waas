@@ -244,7 +244,7 @@ describe('workspace card', () => {
     it('names in short the cause the message carries, without asking the events', async () => {
       const message = 'container "desktop": ImagePullBackOff: back-off pulling image "x:1"';
       await fail({ message });
-      expect(screen.getByText('image missing')).toBeInTheDocument();
+      expect(screen.getByText('image not downloaded')).toBeInTheDocument();
       expect(screen.queryByText(message)).toBeNull();
       expect(apiMock.api.get).not.toHaveBeenCalledWith(EVENTS);
     });
