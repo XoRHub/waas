@@ -57,12 +57,13 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
   const toTarget = useWorkspaceTarget();
   const target = workspace && toTarget(workspace);
   const failed = !ready && workspaces.isError;
+  // A new page per Retry: the title takes the focus back from the button. Not
+  // one per failure, which a background poll repeats.
+  const [tries, setTries] = useState(0);
 
   return (
     <FormPage
-      // One page while it loads: its card turns into its icon meanwhile. After a
-      // failure, another one: the title takes the focus back from Retry.
-      key={String(failed)}
+      key={tries}
       tab="workspaces"
       icon={target && <AppIcon icon={target.icon} os={target.os} size={28} />}
       title={
@@ -78,7 +79,10 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
           pending={!ready}
           error={failed && t('portal.loadError')}
           notFound={t('connect.notFound')}
-          onRetry={() => void workspaces.refetch()}
+          onRetry={() => {
+            setTries(tries + 1);
+            void workspaces.refetch();
+          }}
         />
       )}
     </FormPage>

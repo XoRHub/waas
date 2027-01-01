@@ -1012,10 +1012,22 @@ describe('WorkspaceSettingsPage — as a page', () => {
       path === '/api/v1/workspaces' ? Promise.reject(new Error('down')) : get(path),
     );
     renderPage('/workspaces/:id/settings', <WorkspaceSettingsPage />, at);
+    await screen.findByRole('button', { name: 'Retry' });
+    // A poll that fails again leaves the focus where it is. It fails late, for
+    // the loading state to render.
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/workspaces'
+        ? new Promise((_, reject) => setTimeout(reject, 20, new Error('down')))
+        : get(path),
+    );
+    await poll();
+    await screen.findByRole('status');
     const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByRole('button', { name: 'poll' })).toHaveFocus();
     apiMock.api.get.mockImplementation(get);
     await userEvent.click(retry);
     expect(await screen.findByText('This workspace no longer exists.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('lists what the user can change', async () => {

@@ -514,11 +514,23 @@ describe('RemoteMachinePage', () => {
         path === QUOTA && down ? Promise.reject(new Error('down')) : table(path),
       );
       renderPage('/remote/new', <RemoteMachinePage />, '/remote/new');
-      const retry = await screen.findByRole('button', { name: 'Retry' });
+      await screen.findByRole('button', { name: 'Retry' });
       expect(screen.queryByText(/policy/)).toBeNull();
+      // A poll that fails again leaves the focus where it is. It fails late, for
+      // the loading state to render.
+      apiMock.api.get.mockImplementation((path: string) =>
+        path === QUOTA && down
+          ? new Promise((_, reject) => setTimeout(reject, 20, new Error('down')))
+          : table(path),
+      );
+      await poll();
+      await screen.findByRole('status');
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(screen.getByRole('button', { name: 'poll' })).toHaveFocus();
       down = false;
       await userEvent.click(retry);
       expect(await screen.findByRole('button', { name: 'Create' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
     });
 
     it('says so when the machine is gone', async () => {

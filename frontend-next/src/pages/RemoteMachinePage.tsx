@@ -42,11 +42,11 @@ function RemoteMachine({ id }: { id?: string }) {
   const waiting = quota.isPending || !enabled || !ready || (id && !remote);
   const rightsUnknown = quota.isError && !quota.data;
   const notLoaded = !quota.isPending && enabled && !ready && remotes.isError;
+  const [tries, setTries] = useState(0); // see WorkspaceSettingsOf
 
   return (
     <FormPage
-      // See WorkspaceSettingsOf.
-      key={String(rightsUnknown || notLoaded)}
+      key={tries}
       tab="remote"
       icon={remote && <OpenedLogo target={targetFromRemote(remote)} size={28} />}
       title={id ? t('remote.edit') : t('remote.add')}
@@ -56,7 +56,10 @@ function RemoteMachine({ id }: { id?: string }) {
           pending={quota.isPending || (enabled && !ready)}
           error={rightsUnknown ? t('app.error') : notLoaded && t('remote.loadError')}
           notFound={enabled ? t('remote.notFound') : t('remote.notAllowed')}
-          onRetry={() => void (rightsUnknown ? quota : remotes).refetch()}
+          onRetry={() => {
+            setTries(tries + 1);
+            void (rightsUnknown ? quota : remotes).refetch();
+          }}
         />
       ) : (
         <RemoteMachineForm opened={remote} />
