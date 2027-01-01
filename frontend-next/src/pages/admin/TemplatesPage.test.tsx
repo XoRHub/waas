@@ -947,9 +947,9 @@ describe('TemplatesPage save warnings', () => {
     const warning = 'workload containers without both resources.limits.cpu and .memory: proxy';
     apiMock.api.put.mockResolvedValueOnce({ data: stored, warnings: [warning] } as never);
     await save();
-    const alert = await screen.findByRole('status');
-    expect(alert).toHaveTextContent(en.admin.templatesPage.savedWithWarnings);
-    expect(alert).toHaveTextContent(warning);
+    // By its words: the editor being left has a status of its own.
+    const title = await screen.findByText(en.admin.templatesPage.savedWithWarnings);
+    expect(title.closest('[role="status"]')).toHaveTextContent(warning);
     // Back on the list: the save went through.
     expect(screen.queryByRole('button', { name: en.app.save })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: en.app.close }));
