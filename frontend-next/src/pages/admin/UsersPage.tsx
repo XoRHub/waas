@@ -1,13 +1,13 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { SlideLink } from '@/components/SlideLink';
 import { useAdminUsage, useDeleteUser, useUsers } from '@/hooks/useApi';
 import { useListSearch } from '@/hooks/useListSearch';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { formatWhen } from '@/lib/datetime';
 import { fold } from '@/lib/fuzzy';
-import { canMorph } from '@/lib/openWorkspace';
 import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import { Gauge, amountGauge, usageGauges } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
@@ -72,7 +72,7 @@ export function UsersPage() {
   const usage = useAdminUsage();
   const remove = useDeleteUser();
   const me = useAuthStore((s) => s.user);
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const [search, setSearch] = useListSearch('users');
   const [deleting, setDeleting] = useState<User | null>(null);
 
@@ -170,8 +170,7 @@ export function UsersPage() {
                         // Selecting text, or asking the browser for something else.
                         const other = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
                         if (other || window.getSelection()?.toString()) return;
-                        if (!(e.target as Element).closest('a, button'))
-                          void navigate(userPath(user.id), { viewTransition: canMorph() });
+                        if (!(e.target as Element).closest('a, button')) slideTo(userPath(user.id));
                       }}
                     >
                       <td>

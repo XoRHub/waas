@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useLocation, useViewTransitionState } from 'react-router';
+import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
+import { UNSAFE_DataRouterContext, useLocation, useViewTransitionState } from 'react-router';
 
 /** The address under `area`, piece by piece: the section, then what it opens. */
 const partsOf = (area: string, pathname: string) =>
@@ -21,7 +21,8 @@ export function useSlide<T extends HTMLElement>(area: string) {
   const location = useLocation();
   const running = useViewTransitionState(`${area}/*`);
   const from = useRef<{ pathname: string; index: number }>(undefined);
-  const seen = useRef(new Set<string>());
+  // The state of the router itself: useNavigationType is a render late here.
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
 
   // Before the browser takes its picture of the page being left. The address
   // is already the next one: the router changes it first.
@@ -35,18 +36,17 @@ export function useSlide<T extends HTMLElement>(area: string) {
     const samePage = prev.join('/') === next.join('/');
     const related = prev[0] === next[0] || (prev.length > 1 && next.length > 1);
     const back =
-      index < from.current.index ||
-      // Not the browser's Forward, which finds an entry already visited.
-      (!seen.current.has(window.history.state?.key) && next.length < prev.length);
+      router?.state.historyAction === 'POP'
+        ? index < from.current.index
+        : next.length < prev.length;
     slid.dataset.slide = samePage || !related ? 'none' : back ? 'back' : 'forward';
     return () => {
       delete slid.dataset.slide;
     };
-  }, [running, area]);
+  }, [running, area, router]);
 
   useEffect(() => {
     from.current = { pathname: location.pathname, index: window.history.state?.idx ?? 0 };
-    seen.current.add(location.key);
   }, [location]);
 
   return element;

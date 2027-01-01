@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { keep, kept } from '@/lib/kept';
 
-/** The search of a list, found again on coming back to it. Kept with what was
- * read, which goes with the account. */
+/** The search of a list, found again on coming back to it. */
 export function useListSearch(list: string) {
   const queryClient = useQueryClient();
-  const queryKey = ['list-search', list];
-  const [search, setSearch] = useState(() => queryClient.getQueryData<string>(queryKey) ?? '');
+  const name = `search ${list}`;
+  const [search, setSearch] = useState(() => kept<string>(queryClient, name) ?? '');
   return [
     search,
     (value: string) => {
       setSearch(value);
-      queryClient.setQueryDefaults(queryKey, { gcTime: Infinity });
-      queryClient.setQueryData(queryKey, value);
+      keep(queryClient, name, value);
     },
   ] as const;
 }

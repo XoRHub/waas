@@ -239,6 +239,18 @@ html:has(.form-page-footer) {
 :root:has([data-slide])::view-transition-new(root) {
   animation: none;
 }
+/* A toast stays above the page that slides. One at a time, so one name; one
+   that left is not shown again. */
+:root:has([data-slide]) .toast {
+  view-transition-name: toast;
+}
+::view-transition-group(toast),
+::view-transition-new(toast) {
+  animation: none;
+}
+::view-transition-old(toast) {
+  display: none;
+}
 /* Where the old page was, scroll included, until the new one comes in. */
 ::view-transition-group(page-slide) {
   animation-duration: 80ms;

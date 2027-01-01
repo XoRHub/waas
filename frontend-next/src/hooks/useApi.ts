@@ -66,6 +66,7 @@ export function useTemplates() {
   return useQuery({
     queryKey: ['workspace-templates'],
     queryFn: () => api.get<WorkspaceTemplate[]>('/api/v1/workspace-templates'),
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -73,8 +74,8 @@ export function useUsers() {
   return useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<User[]>('/api/v1/users?page_size=200'),
-    // No page of an account holds the list: kept, for the way back to find it
-    // as it was, scroll included, however long that took.
+    // Kept while no page holds it, for the way back to find the list as it
+    // was, scroll included, however long that took.
     gcTime: Infinity,
   });
 }
@@ -881,6 +882,7 @@ export function useAdminImages() {
   return useQuery({
     queryKey: ['admin-images'],
     queryFn: () => api.get<CatalogImage[]>('/api/v1/admin/images'),
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -963,6 +965,7 @@ export function useAdminPolicies() {
   return useQuery({
     queryKey: ['admin-policies'],
     queryFn: () => api.get<PolicyModel[]>('/api/v1/admin/policies'),
+    gcTime: Infinity, // with useUsers
   });
 }
 

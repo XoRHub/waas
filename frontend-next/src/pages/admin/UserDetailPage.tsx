@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/Avatar';
 import { FormPanel } from '@/components/FormPage';
@@ -26,10 +26,10 @@ import {
   useUser,
 } from '@/hooks/useApi';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { formatDateTime, formatWhen } from '@/lib/datetime';
 import { resourceLabel } from '@/lib/audit';
 import { effectivePhase } from '@/lib/lifecycle';
-import { canMorph } from '@/lib/openWorkspace';
 import { ownerFullLabel } from '@/lib/owner';
 import { showSizing } from '@/lib/quantity';
 import { workspaceSizing } from '@/lib/sizing';
@@ -70,11 +70,11 @@ export function UserDetailPage() {
 
 function UserDetail({ id }: { id: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const user = useUser(id);
   const gone = isGone(user);
   const account = user.data?.data;
-  const toList = () => void navigate(LIST, { viewTransition: canMorph() });
+  const toList = () => slideTo(LIST);
 
   if (!account || gone)
     return (

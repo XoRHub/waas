@@ -1,13 +1,14 @@
-import { memo } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { AppIcon, ProfileBadge } from '@/components/ImageOptionCard';
 import { SlideLink } from '@/components/SlideLink';
 import { useSyncImage } from '@/hooks/useApi';
 import { useListSearch } from '@/hooks/useListSearch';
+import { useSlideTo } from '@/hooks/useSlideTo';
 import { discoveredTitle, groupDiscovered, orEntry, versionMarkers } from '@/lib/catalogVersions';
 import { fold } from '@/lib/fuzzy';
-import { canMorph } from '@/lib/openWorkspace';
+import { keep, kept } from '@/lib/kept';
 import { protocolLabel } from '@/lib/viewers/registry';
 import type { CatalogImage } from '@/types';
 import { DenseTable, SearchField } from '../shared';
@@ -26,8 +27,15 @@ export const FoundImages = memo(function FoundImages({
 }) {
   const { t } = useTranslation();
   const sync = useSyncImage();
-  const navigate = useNavigate();
+  const slideTo = useSlideTo();
   const [search, setSearch] = useListSearch(`images/${image.name}`);
+  const queryClient = useQueryClient();
+  const scrollName = `scroll images/${image.name}`;
+  const table = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = table.current?.firstElementChild;
+    if (box) box.scrollTop = kept<number>(queryClient, scrollName) ?? 0;
+  }, [queryClient, scrollName]);
   const groups = groupDiscovered(image.discovered ?? []);
   const q = fold(search.trim());
   const shown = groups.filter(({ rows }) =>
@@ -59,7 +67,13 @@ export const FoundImages = memo(function FoundImages({
           </p>
           {shown.length > 0 && (
             // Its own scroll, header pinned: a catalog can hold hundreds of rows.
-            <div className="[&>div]:max-h-[max(20rem,calc(100dvh-26rem))] [&>div]:overflow-y-auto [&>div]:scroll-pt-10 [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface">
+            <div
+              ref={table}
+              onScrollCapture={(e) =>
+                keep(queryClient, scrollName, (e.target as Element).scrollTop)
+              }
+              className="[&>div]:max-h-[max(20rem,calc(100dvh-26rem))] [&>div]:overflow-y-auto [&>div]:scroll-pt-10 [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-surface"
+            >
               <DenseTable
                 actions={false}
                 columns={[
@@ -85,8 +99,7 @@ export const FoundImages = memo(function FoundImages({
                         // A modified click asks for something else than leaving this page.
                         if (!to || e.ctrlKey || e.metaKey || e.shiftKey) return;
                         if ((e.target as Element).closest('a')) return;
-                        if (!window.getSelection()?.toString())
-                          void navigate(to, { viewTransition: canMorph() });
+                        if (!window.getSelection()?.toString()) slideTo(to);
                       }}
                     >
                       <td className="min-w-48">

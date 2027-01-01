@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createApiMock } from '@/test/apiMock';
 import { signIn } from '@/test/render';
@@ -141,9 +141,12 @@ it('shows the next account nothing read for the previous one', async () => {
       window.history.pushState(null, '', path);
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-  signIn({ username: 'alice' });
+  apiMock.route('/api/v1/users?page_size=200', []);
+  signIn({ username: 'alice', role: 'admin' });
   open('/');
   expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
+  go('/admin/users');
+  await userEvent.type(await screen.findByRole('searchbox'), 'ali');
 
   // The account is dropped, and another signs in: its version is not read yet.
   act(() => useAuthStore.getState().clearLocal('rejected'));
@@ -152,10 +155,14 @@ it('shows the next account nothing read for the previous one', async () => {
   apiMock.api.get.mockImplementation((path) =>
     path === VERSION ? new Promise(() => {}) : routed(path),
   );
-  act(() => signIn({ username: 'lea', id: 'u2' }));
+  act(() => signIn({ username: 'lea', id: 'u2', role: 'admin' }));
   go('/');
   await screen.findByRole('button', { name: 'Volumes' });
   expect(screen.queryByText('v0.9.0')).toBeNull();
+  go('/admin/users');
+  expect(await screen.findByRole('searchbox')).toHaveValue('');
+  go('/');
+  await screen.findByRole('button', { name: 'Volumes' });
 
   // Another account in place of the one shown: the pages read again.
   apiMock.api.get.mockImplementation(routed);
@@ -166,6 +173,17 @@ it('shows the next account nothing read for the previous one', async () => {
 });
 
 describe('moving around the administration', () => {
+  const routed = apiMock.api.get.getMockImplementation()!;
+  const kasm = {
+    name: 'kasm',
+    displayName: 'Kasm catalog',
+    registry: 'docker.io/kasmweb',
+    protocols: ['kasmvnc'],
+    enabled: true,
+    catalogSource: { from: { url: 'https://kasm.example/list.json' } },
+    catalog: { lastSyncTime: '2026-07-01T10:00:00Z' },
+    discovered: [{ image: 'docker.io/kasmweb/terminal:1', displayName: 'Terminal' }],
+  };
   // data-slide on <main> as the browser takes each picture: of the page left,
   // then of the next one.
   let slides: unknown[][] = [];
@@ -178,6 +196,22 @@ describe('moving around the administration', () => {
   const search = () => screen.findByRole('searchbox');
   const alicePage = () => screen.findByRole('button', { name: 'Delete the account' });
   const aliceForm = () => screen.findByRole('button', { name: 'Cancel' });
+  const scroll = (y: number) => {
+    vi.stubGlobal('scrollY', y);
+    window.dispatchEvent(new Event('scroll'));
+  };
+  const go = (path: string) =>
+    act(() => {
+      window.history.pushState(null, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+  const toPortal = async () => {
+    // One per width of the header.
+    await userEvent.click(screen.getAllByRole('button', { name: 'My workspaces' })[0]);
+    await screen.findByRole('button', { name: 'New workspace' });
+  };
+  const forward = ['forward', 'forward'];
+  const back = ['back', 'back'];
 
   beforeEach(async () => {
     slides = [];
@@ -187,14 +221,15 @@ describe('moving around the administration', () => {
     vi.stubGlobal('scrollTo', (_x: number, y: number) => vi.stubGlobal('scrollY', y));
     vi.stubGlobal('scrollY', 0);
     document.startViewTransition = ((update: () => Promise<void>) => {
-      const element = main();
-      const before = element.dataset.slide;
+      // None on the way in from the login page.
+      const element = screen.queryByRole('main');
+      const before = element?.dataset.slide;
       const done = Promise.resolve()
         .then(update)
         .then(() => {
           // Unmounted in between, the browser would cut the movement.
-          expect(main()).toBe(element);
-          slides.push([before, element.dataset.slide]);
+          if (before) expect(main()).toBe(element);
+          slides.push([before, element?.dataset.slide]);
         });
       return { ready: done, finished: done.then(() => end), skipTransition() {} };
     }) as never;
@@ -209,13 +244,17 @@ describe('moving around the administration', () => {
     slides = [];
   });
   afterEach(() => {
+    vi.useRealTimers();
+    apiMock.api.get.mockImplementation(routed);
+    // What was searched and scrolled leaves with the account.
+    act(() => useAuthStore.getState().clearLocal('no-session'));
     vi.unstubAllGlobals();
     delete (document as { startViewTransition?: unknown }).startViewTransition;
   });
 
   it('slides to an account and its form, and back, to the list as it was left', async () => {
     await userEvent.type(await search(), 'ali');
-    vi.stubGlobal('scrollY', 420);
+    scroll(420);
     await click('link', 'Open the page of alice');
     expect(await at('alice')).toHaveFocus();
     await settled();
@@ -229,8 +268,6 @@ describe('moving around the administration', () => {
     expect(await search()).toHaveValue('ali');
     expect(window.scrollY).toBe(420);
     await settled();
-    const forward = ['forward', 'forward'];
-    const back = ['back', 'back'];
     expect(slides).toEqual([forward, forward, back, back]);
 
     // By the history, not by the address: back to the account, forward to the list.
@@ -242,7 +279,94 @@ describe('moving around the administration', () => {
     expect(await search()).toHaveValue('ali');
     await settled();
     expect(slides).toEqual([back, forward]);
-    await userEvent.clear(await search());
+  });
+
+  it('slides the way the browser moves among pages opened before this layout', async () => {
+    await click('link', 'Open the page of alice');
+    await alicePage();
+    await settled();
+    await click('button', 'Users');
+    await search();
+    await settled();
+    await toPortal();
+    act(() => window.history.go(-2));
+    await alicePage();
+    await settled();
+
+    slides = [];
+    act(() => window.history.forward());
+    await search();
+    await settled();
+    expect(slides).toEqual([forward]);
+  });
+
+  it.each([
+    ['/admin/users', '/api/v1/users?page_size=200', 'bob'],
+    ['/admin/images', '/api/v1/admin/images', 'Kasm catalog'],
+    ['/admin/policies', '/api/v1/admin/policies', 'devs'],
+  ])('finds %s as it was left from outside, long after', async (path, read, text) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    apiMock.route('/api/v1/admin/images', [kasm]);
+    apiMock.route('/api/v1/admin/policies', [{ name: 'devs', priority: 100 }]);
+    go(path);
+    await screen.findAllByText(text);
+    scroll(420);
+    await toPortal();
+    scroll(0);
+    // Past the time an unused read is kept by default. The next one never answers.
+    act(() => void vi.advanceTimersByTime(6 * 60_000));
+    apiMock.api.get.mockImplementation((url) =>
+      url === read ? new Promise(() => {}) : routed(url),
+    );
+    let rows = 0;
+    vi.stubGlobal('scrollTo', (_x: number, y: number) => {
+      if (y === 420) rows = screen.queryAllByText(text).length;
+      vi.stubGlobal('scrollY', y);
+    });
+    act(() => window.history.back());
+    await waitFor(() => expect(window.scrollY).toBe(420));
+    expect(rows).toBeGreaterThan(0);
+  });
+
+  it('slides from a catalog to a template, and back to the image it listed', async () => {
+    apiMock.route('/api/v1/admin/images', [kasm]);
+    go('/admin/images');
+    await at('Images');
+    await settled();
+    slides = [];
+    await click('link', 'Edit Kasm catalog');
+    await screen.findByRole('table');
+    await settled();
+    const box = () => screen.getByRole('table').parentElement!;
+    box().scrollTop = 300;
+    fireEvent.scroll(box());
+    await click('link', 'Create a template from Terminal');
+    await at('New template');
+    await settled();
+    act(() => window.history.back());
+    await at('Kasm catalog');
+    await settled();
+    expect(box().scrollTop).toBe(300);
+    await click('button', 'Cancel');
+    await at('Images');
+    await settled();
+    expect(slides).toEqual([forward, forward, back, back]);
+  });
+
+  it('slides to a template and back', async () => {
+    const tpl = { id: 't1', name: 'dev', displayName: 'Dev', os: 'linux', image: 'img:1' };
+    apiMock.route('/api/v1/workspace-templates', [tpl]);
+    go('/admin/templates');
+    await at('Templates');
+    await settled();
+    slides = [];
+    await click('link', 'Edit Dev');
+    await at('Dev');
+    await settled();
+    await click('button', 'Cancel');
+    await at('Templates');
+    await settled();
+    expect(slides).toEqual([forward, back]);
   });
 
   it('does not slide between sections, even when the browser comes back', async () => {
