@@ -622,7 +622,7 @@ describe('the wallpaper', () => {
     expect(wallpaperVar()).toContain('#ab12ef 45%');
     // The title sits on the wallpaper as on the page: on a surface with this one.
     const title = within(preview()).getByText(en.portal.title, { selector: 'p' });
-    expect(title).toHaveClass('wallpaper-text');
+    expect(title.parentElement).toHaveClass('wallpaper-text');
     expect(title).not.toHaveClass('panel');
     const surface = () => drawn().style.getPropertyValue('--waas-wallpaper-surface');
     expect(surface()).toBe('var(--waas-surface)');

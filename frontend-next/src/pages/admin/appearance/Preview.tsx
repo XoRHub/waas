@@ -150,8 +150,8 @@ export function AppearancePreview({
                 <span className="ml-auto">{user && <Avatar user={user} />}</span>
               </div>
               <div className="flex-1 overflow-hidden px-10 py-8">
-                <div className="mb-6 flex items-center justify-between gap-4">
-                  <p className="wallpaper-text text-3xl font-bold">{t('portal.title')}</p>
+                <div className="wallpaper-text mb-6 flex items-center justify-between gap-4">
+                  <p className="text-3xl font-bold">{t('portal.title')}</p>
                   <span className="btn-outline py-2">+ {t('portal.newWorkspace')}</span>
                 </div>
                 {/* Cards without a workspace: their colors and corners only. */}

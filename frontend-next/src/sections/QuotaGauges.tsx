@@ -173,7 +173,7 @@ export function QuotaGauges() {
   const cpu = amountGauge(t, q, 'cpu');
 
   return (
-    <div className="wallpaper-text w-full space-y-3 text-ink">
+    <div className="w-full space-y-3 text-ink">
       <GaugeRow gauges={[workspaces, running, storage, memory, cpu]} />
       {isFull(workspaces) && <Notice>{t('portal.quotaFullWorkspaces')}</Notice>}
       {[running, memory, cpu].some(isFull) && <Notice>{t('portal.quotaFullRunning')}</Notice>}
