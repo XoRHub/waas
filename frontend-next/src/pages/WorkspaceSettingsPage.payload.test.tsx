@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { leftTo, renderPage } from '@/test/page';
+import { leftTo, poll, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { Workspace } from '@/types';
@@ -250,6 +250,24 @@ describe('what a save of the settings sends', () => {
     await remove('connection');
     await remove('env');
     expect(await saved()).toStrictEqual([[OVERRIDES, { env: [], protocolSettings: {} }]]);
+  });
+
+  it('removed values not sent back by a retry, the right restored meanwhile', async () => {
+    await open(workspace(stored), ['nodeSelector', 'env']);
+    apiMock.api.patch.mockImplementation((path: string) =>
+      path === ME ? Promise.reject(new Error('no')) : Promise.resolve({ data: {} }),
+    );
+    await editConnection();
+    await remove('placement');
+    await remove('resources');
+    await click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(apiMock.api.patch).toHaveBeenCalledTimes(2));
+    expect((await section('placement')).queryByDisplayValue('gpu')).toBeNull();
+    apiMock.route('/api/v1/workspace-templates', [{ name: 'xfce', allowedOverrides: ALL }]);
+    await poll();
+    apiMock.api.patch.mockClear();
+    apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
+    expect(await saved()).toStrictEqual([[ME, PROFILE]]);
   });
 
   it('nothing for a removal unticked', async () => {

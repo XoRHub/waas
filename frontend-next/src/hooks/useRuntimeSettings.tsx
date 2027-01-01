@@ -257,10 +257,24 @@ export function useRuntimeSettings(workspace: Workspace): {
     resources: resourcesContent,
     templateSchedule: template?.schedule,
   });
-  const markSaved = (sent: UpdateOverridesInput) =>
+  const markSaved = (sent: UpdateOverridesInput) => {
+    // The removed values leave the draft too: a retry of the page, the right
+    // back meanwhile, would send them again.
+    const blank = overrideDraft();
+    for (const field of Object.keys(clearing(removed))) {
+      if (field === 'resources') {
+        setCustomSizing(false);
+        setCpu(null);
+        setMemory(null);
+      } else {
+        const key = field === 'env' ? 'envRows' : (field as keyof typeof blank);
+        patch({ [key]: blank[key] });
+      }
+    }
     setOpened((prev) => ({
       runtime: { ...prev.runtime, ...sent },
       schedule: sent.schedule ?? prev.schedule,
     }));
+  };
   return { tabs, input, markSaved };
 }
