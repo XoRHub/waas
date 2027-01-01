@@ -187,6 +187,8 @@ describe('moving around the administration', () => {
   // data-slide on <main> as the browser takes each picture: of the page left,
   // then of the next one.
   let slides: unknown[][] = [];
+  // data-slide-in, likewise.
+  let held: unknown[][] = [];
   let end = Promise.resolve();
   const main = () => screen.getByRole('main');
   const settled = () => waitFor(() => expect(main()).not.toHaveAttribute('data-slide'));
@@ -224,12 +226,14 @@ describe('moving around the administration', () => {
       // None on the way in from the login page.
       const element = screen.queryByRole('main');
       const before = element?.dataset.slide;
+      const heldBefore = element?.dataset.slideIn;
       const done = Promise.resolve()
         .then(update)
         .then(() => {
           // Unmounted in between, the browser would cut the movement.
           if (before) expect(main()).toBe(element);
           slides.push([before, element?.dataset.slide]);
+          held.push([heldBefore, element?.dataset.slideIn]);
         });
       return { ready: done, finished: done.then(() => end), skipTransition() {} };
     }) as never;
@@ -279,6 +283,29 @@ describe('moving around the administration', () => {
     expect(await search()).toHaveValue('ali');
     await settled();
     expect(slides).toEqual([back, forward]);
+  });
+
+  it('holds the height of the page coming in only, clipped only when pushed forward', async () => {
+    held = [];
+    await click('link', 'Open the page of alice');
+    await alicePage();
+    await settled();
+    await click('button', 'Users');
+    await search();
+    await settled();
+    act(() => window.history.back());
+    await alicePage();
+    await settled();
+    act(() => window.history.forward());
+    await search();
+    await settled();
+    expect(held).toEqual([
+      [undefined, 'clip'],
+      [undefined, 'hold'],
+      [undefined, 'hold'],
+      [undefined, 'hold'],
+    ]);
+    expect(main()).not.toHaveAttribute('data-slide-in');
   });
 
   it('slides the way the browser moves among pages opened before this layout', async () => {

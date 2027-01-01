@@ -224,13 +224,15 @@ html:has(.form-page-footer) {
   view-transition-name: page-slide;
 }
 /* Firefox sizes the new snapshot while the page is still loading, then squeezes
-   the content into it: hold the height. Back does not clip, the list restores
-   its scroll. */
-[data-slide='forward'] {
+   the content into it: hold the height of the page coming in (useSlide), never
+   clipping one that restores its scroll.
+   shortcut: on a back or a POP, a page that loads taller than the screen can
+   still be squeezed in Firefox, upgrade when it sizes the snapshot live. */
+[data-slide-in='clip'] {
   height: 100dvh;
   overflow-y: clip;
 }
-[data-slide='back'] {
+[data-slide-in='hold'] {
   min-height: 100dvh;
 }
 :root:has([data-slide]) {
