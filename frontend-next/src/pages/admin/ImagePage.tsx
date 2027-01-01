@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useAdminImages, useTemplates } from '@/hooks/useApi';
+import { canMorph } from '@/lib/openWorkspace';
 import { approvingImage } from '@/lib/templates';
 import { ImageEditor } from './images/ImageEditor';
 import { toInput, type ImageInput } from './images/imageYaml';
@@ -31,7 +32,7 @@ function ImageOf({ name }: { name?: string }) {
   // Latched: a later failed read must not close the form.
   const [listed, setListed] = useState(false);
   if (fresh && !listed) setListed(true);
-  const toList = () => void navigate(LIST);
+  const toList = () => void navigate(LIST, { viewTransition: canMorph() });
   const catalog = images.data?.data ?? [];
 
   if (name === undefined ? !listed : !opened)

@@ -8,6 +8,7 @@ import { RightsPanel } from '@/components/RightsPanel';
 import { Beside } from '@/components/StepPanels';
 import { useCreateUser, useEffectivePolicy, useUpdateUser, useUser } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
+import { canMorph } from '@/lib/openWorkspace';
 import { said } from '@/lib/yamlShape';
 import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
@@ -42,7 +43,8 @@ function UserOf({ id }: { id?: string }) {
   const { state } = useLocation() as { state: typeof FROM_PAGE | null };
   const fromPage = id !== undefined && state?.fromPage === true;
   const back = fromPage ? t('admin.usersPage.account') : t('admin.users');
-  const toList = () => void navigate(fromPage ? userPath(id) : LIST);
+  const toList = () =>
+    void navigate(fromPage ? userPath(id) : LIST, { viewTransition: canMorph() });
 
   if (id !== undefined && !opened)
     return (

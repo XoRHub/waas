@@ -1,10 +1,13 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { SlideLink } from '@/components/SlideLink';
 import { useAdminUsage, useDeleteUser, useUsers } from '@/hooks/useApi';
+import { useListSearch } from '@/hooks/useListSearch';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { formatWhen } from '@/lib/datetime';
 import { fold } from '@/lib/fuzzy';
+import { canMorph } from '@/lib/openWorkspace';
 import { displayCpu, displayMemory, parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import { Gauge, amountGauge, usageGauges } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
@@ -70,7 +73,7 @@ export function UsersPage() {
   const remove = useDeleteUser();
   const me = useAuthStore((s) => s.user);
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useListSearch('users');
   const [deleting, setDeleting] = useState<User | null>(null);
 
   const items = users.data?.data;
@@ -93,10 +96,10 @@ export function UsersPage() {
       title={t('admin.users')}
       intro={tp('intro')}
       action={
-        <Link to={userPath()} className="btn-outline py-2">
+        <SlideLink to={userPath()} className="btn-outline py-2">
           <span aria-hidden="true">+ </span>
           {tp('new')}
-        </Link>
+        </SlideLink>
       }
     >
       <div className="mt-6 space-y-3">
@@ -168,18 +171,18 @@ export function UsersPage() {
                         const other = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
                         if (other || window.getSelection()?.toString()) return;
                         if (!(e.target as Element).closest('a, button'))
-                          void navigate(userPath(user.id));
+                          void navigate(userPath(user.id), { viewTransition: canMorph() });
                       }}
                     >
                       <td>
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <Link
+                          <SlideLink
                             to={userPath(user.id)}
                             aria-label={tp('open', { name })}
                             className="focus-ring rounded-control font-bold break-words hover:underline"
                           >
                             {name}
-                          </Link>
+                          </SlideLink>
                           {user.role === 'admin' && (
                             <span className="chip bg-tint text-on-tint">{tp('admin')}</span>
                           )}
@@ -215,13 +218,13 @@ export function UsersPage() {
                       </td>
                       <td>
                         <div className="flex items-center justify-end gap-1">
-                          <Link
+                          <SlideLink
                             to={userEditPath(user.id)}
                             aria-label={tp('edit', { name })}
                             className="btn text-ink hover:bg-soft"
                           >
                             {t('app.edit')}
-                          </Link>
+                          </SlideLink>
                           {/* The server refuses it: nobody deletes their own account. */}
                           {user.id !== me?.id && (
                             <DeleteButton

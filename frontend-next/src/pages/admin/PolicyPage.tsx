@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { canMorph } from '@/lib/openWorkspace';
 import { said } from '@/lib/yamlShape';
 import { useAdminPolicies } from '@/hooks/useApi';
 import { ItemStatus, itemPath, useItemName, useOpenedItem } from './itemPage';
@@ -31,7 +32,7 @@ function PolicyOf({ name }: { name?: string }) {
   // Latched: a later failed read must not close the form.
   const [listed, setListed] = useState(false);
   if (fresh && !listed) setListed(true);
-  const toList = () => void navigate(LIST);
+  const toList = () => void navigate(LIST, { viewTransition: canMorph() });
 
   if (name === undefined ? !listed : !opened)
     return (

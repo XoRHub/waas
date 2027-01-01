@@ -6,6 +6,7 @@ import { FormPanel } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { ReviewRows } from '@/components/ReviewList';
 import { RightsPanel, panelHeading } from '@/components/RightsPanel';
+import { SlideLink } from '@/components/SlideLink';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Beside } from '@/components/StepPanels';
 import { WarningList } from '@/components/WarningList';
@@ -28,6 +29,7 @@ import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { formatDateTime, formatWhen } from '@/lib/datetime';
 import { resourceLabel } from '@/lib/audit';
 import { effectivePhase } from '@/lib/lifecycle';
+import { canMorph } from '@/lib/openWorkspace';
 import { ownerFullLabel } from '@/lib/owner';
 import { showSizing } from '@/lib/quantity';
 import { workspaceSizing } from '@/lib/sizing';
@@ -72,7 +74,7 @@ function UserDetail({ id }: { id: string }) {
   const user = useUser(id);
   const gone = isGone(user);
   const account = user.data?.data;
-  const toList = () => void navigate(LIST);
+  const toList = () => void navigate(LIST, { viewTransition: canMorph() });
 
   if (!account || gone)
     return (
@@ -195,9 +197,9 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
             <>
               <section>
                 <h2 className={panelHeading}>{tp('policy')}</h2>
-                <Link to={policyPath(policy.name)} className="font-bold break-words underline">
+                <SlideLink to={policyPath(policy.name)} className="font-bold break-words underline">
                   {policy.name}
-                </Link>
+                </SlideLink>
                 <p className="break-words text-muted">
                   {t('admin.policiesPage.who', {
                     who: whoLine(t, policy),
@@ -275,9 +277,9 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
             )}
             {!user.active && <span className="chip bg-soft text-muted">{tp('inactive')}</span>}
             <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Link to={userEditPath(user.id)} state={FROM_PAGE} className="btn-outline py-2">
+              <SlideLink to={userEditPath(user.id)} state={FROM_PAGE} className="btn-outline py-2">
                 {t('app.edit')}
-              </Link>
+              </SlideLink>
               {/* The server refuses it: nobody deletes their own account. */}
               {user.id !== me?.id && (
                 <button

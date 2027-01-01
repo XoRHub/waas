@@ -216,6 +216,52 @@ html:has(.form-page-footer) {
   /* Keep the page cross-fade in step with the morph. */
   animation-duration: 300ms;
 }
+
+/* A page of an area slides out, the next one in; what is around them stays
+   still. data-slide is there for the length of the transition (useSlide). */
+[data-slide='forward'],
+[data-slide='back'] {
+  view-transition-name: page-slide;
+}
+:root:has([data-slide]) {
+  --slide: 1;
+}
+:root:has([data-slide='back']) {
+  --slide: -1;
+}
+/* The page underneath is the new one already: a click goes to it. */
+:root:has([data-slide])::view-transition {
+  pointer-events: none;
+}
+:root:has([data-slide])::view-transition-old(root) {
+  display: none;
+}
+:root:has([data-slide])::view-transition-new(root) {
+  animation: none;
+}
+/* Where the old page was, scroll included, until the new one comes in. */
+::view-transition-group(page-slide) {
+  animation-duration: 80ms;
+  animation-timing-function: step-end;
+}
+::view-transition-old(page-slide) {
+  animation: slide-out 130ms cubic-bezier(0.2, 0, 0.1, 1) both;
+}
+::view-transition-new(page-slide) {
+  animation: slide-in 260ms cubic-bezier(0.2, 0, 0.1, 1) 80ms both;
+}
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--slide) * -14px));
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--slide) * 28px));
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-image-pair(*),

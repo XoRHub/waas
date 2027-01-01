@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createApiMock } from '@/test/apiMock';
 import { signIn } from '@/test/render';
 import { applyTheme } from '@/lib/theme';
@@ -18,6 +19,8 @@ vi.mock('@/lib/api', async (importOriginal) => ({
     return apiMock.api;
   },
 }));
+// jsdom has none; the administration restores the scroll of its lists.
+window.scrollTo = () => {};
 // Each test seeds the session itself; jsdom has no EventSource.
 vi.mock('@/hooks/useSessionBoot', () => ({ useSessionBoot: () => {} }));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} }));
@@ -160,6 +163,146 @@ it('shows the next account nothing read for the previous one', async () => {
   act(() => signIn({ username: 'marc', id: 'u3' }));
   await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith(VERSION));
   expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
+});
+
+describe('moving around the administration', () => {
+  // data-slide on <main> as the browser takes each picture: of the page left,
+  // then of the next one.
+  let slides: unknown[][] = [];
+  let end = Promise.resolve();
+  const main = () => screen.getByRole('main');
+  const settled = () => waitFor(() => expect(main()).not.toHaveAttribute('data-slide'));
+  const at = (name: string) => screen.findByRole('heading', { level: 1, name });
+  const click = async (role: 'link' | 'button', name: string) =>
+    userEvent.click(await screen.findByRole(role, { name }));
+  const search = () => screen.findByRole('searchbox');
+  const alicePage = () => screen.findByRole('button', { name: 'Delete the account' });
+  const aliceForm = () => screen.findByRole('button', { name: 'Cancel' });
+
+  beforeEach(async () => {
+    slides = [];
+    end = Promise.resolve();
+    const media = { matches: false, addEventListener() {}, removeEventListener() {} };
+    vi.stubGlobal('matchMedia', () => media);
+    vi.stubGlobal('scrollTo', (_x: number, y: number) => vi.stubGlobal('scrollY', y));
+    vi.stubGlobal('scrollY', 0);
+    document.startViewTransition = ((update: () => Promise<void>) => {
+      const element = main();
+      const before = element.dataset.slide;
+      const done = Promise.resolve()
+        .then(update)
+        .then(() => {
+          // Unmounted in between, the browser would cut the movement.
+          expect(main()).toBe(element);
+          slides.push([before, element.dataset.slide]);
+        });
+      return { ready: done, finished: done.then(() => end), skipTransition() {} };
+    }) as never;
+    const alice = { id: 'u-alice', username: 'alice', role: 'user', active: true };
+    const bob = { ...alice, id: 'u-bob', username: 'bob' };
+    apiMock.route('/api/v1/users?page_size=200', [alice, bob]);
+    apiMock.route('/api/v1/users/u-alice', alice);
+    signIn({ username: 'root', role: 'admin' });
+    open('/admin/users');
+    await search();
+    await settled();
+    slides = [];
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+  });
+
+  it('slides to an account and its form, and back, to the list as it was left', async () => {
+    await userEvent.type(await search(), 'ali');
+    vi.stubGlobal('scrollY', 420);
+    await click('link', 'Open the page of alice');
+    expect(await at('alice')).toHaveFocus();
+    await settled();
+    await click('link', 'Edit');
+    await aliceForm();
+    await settled();
+    await click('button', 'Cancel');
+    await alicePage();
+    await settled();
+    await click('button', 'Users');
+    expect(await search()).toHaveValue('ali');
+    expect(window.scrollY).toBe(420);
+    await settled();
+    const forward = ['forward', 'forward'];
+    const back = ['back', 'back'];
+    expect(slides).toEqual([forward, forward, back, back]);
+
+    // By the history, not by the address: back to the account, forward to the list.
+    slides = [];
+    act(() => window.history.back());
+    await alicePage();
+    await settled();
+    act(() => window.history.forward());
+    expect(await search()).toHaveValue('ali');
+    await settled();
+    expect(slides).toEqual([back, forward]);
+    await userEvent.clear(await search());
+  });
+
+  it('does not slide between sections, even when the browser comes back', async () => {
+    await click('link', 'Open the page of alice');
+    await alicePage();
+    await settled();
+    // The account has been slid from: the router replays one on any way back to it.
+    await click('link', 'Edit');
+    await aliceForm();
+    await settled();
+    act(() => window.history.back());
+    await alicePage();
+    await settled();
+
+    slides = [];
+    await click('link', 'Policies');
+    await at('Policies');
+    expect(slides).toEqual([]);
+    act(() => window.history.back());
+    await alicePage();
+    await settled();
+    expect(slides).toEqual([['none', 'none']]);
+  });
+
+  it('names nothing when the leave is refused, and slides once accepted', async () => {
+    await click('link', 'Edit alice');
+    await userEvent.click(await screen.findByRole('switch'));
+    await settled();
+    slides = [];
+    await click('button', 'Cancel');
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(main()).not.toHaveAttribute('data-slide');
+    expect(slides).toEqual([]);
+
+    await click('button', 'Cancel');
+    await click('button', 'Leave the page');
+    await search();
+    await settled();
+    expect(slides).toEqual([['back', 'back']]);
+  });
+
+  it('keeps the name until the transition ends, and no longer', async () => {
+    let finish = () => {};
+    end = new Promise((resolve) => (finish = resolve));
+    await click('link', 'Open the page of alice');
+    await alicePage();
+    expect(main()).toHaveAttribute('data-slide', 'forward');
+    finish();
+    await settled();
+  });
+
+  it('opens at once where the browser has no transition', async () => {
+    delete (document as { startViewTransition?: unknown }).startViewTransition;
+    await click('link', 'Open the page of alice');
+    expect(await at('alice')).toHaveFocus();
+    expect(main()).not.toHaveAttribute('data-slide');
+    expect(slides).toEqual([]);
+  });
 });
 
 // Last: the app's query client keeps this appearance for whatever follows.

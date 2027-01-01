@@ -1,10 +1,13 @@
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { AppIcon, ProfileBadge } from '@/components/ImageOptionCard';
+import { SlideLink } from '@/components/SlideLink';
 import { useSyncImage } from '@/hooks/useApi';
+import { useListSearch } from '@/hooks/useListSearch';
 import { discoveredTitle, groupDiscovered, orEntry, versionMarkers } from '@/lib/catalogVersions';
 import { fold } from '@/lib/fuzzy';
+import { canMorph } from '@/lib/openWorkspace';
 import { protocolLabel } from '@/lib/viewers/registry';
 import type { CatalogImage } from '@/types';
 import { DenseTable, SearchField } from '../shared';
@@ -24,7 +27,7 @@ export const FoundImages = memo(function FoundImages({
   const { t } = useTranslation();
   const sync = useSyncImage();
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useListSearch(`images/${image.name}`);
   const groups = groupDiscovered(image.discovered ?? []);
   const q = fold(search.trim());
   const shown = groups.filter(({ rows }) =>
@@ -82,7 +85,8 @@ export const FoundImages = memo(function FoundImages({
                         // A modified click asks for something else than leaving this page.
                         if (!to || e.ctrlKey || e.metaKey || e.shiftKey) return;
                         if ((e.target as Element).closest('a')) return;
-                        if (!window.getSelection()?.toString()) void navigate(to);
+                        if (!window.getSelection()?.toString())
+                          void navigate(to, { viewTransition: canMorph() });
                       }}
                     >
                       <td className="min-w-48">
@@ -90,7 +94,7 @@ export const FoundImages = memo(function FoundImages({
                           <AppIcon icon={d.icon} os={d.os} size={24} className="size-6" />
                           <div className="min-w-0">
                             {to ? (
-                              <Link
+                              <SlideLink
                                 to={to}
                                 aria-label={t('admin.imagesPage.createFrom', {
                                   name: discoveredTitle(d),
@@ -98,7 +102,7 @@ export const FoundImages = memo(function FoundImages({
                                 className="mr-1.5 font-bold hover:underline"
                               >
                                 {discoveredTitle(d)}
-                              </Link>
+                              </SlideLink>
                             ) : (
                               <span className="mr-1.5 font-bold">{discoveredTitle(d)}</span>
                             )}

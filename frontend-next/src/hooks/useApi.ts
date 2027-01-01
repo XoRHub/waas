@@ -73,6 +73,9 @@ export function useUsers() {
   return useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<User[]>('/api/v1/users?page_size=200'),
+    // No page of an account holds the list: kept, for the way back to find it
+    // as it was, scroll included, however long that took.
+    gcTime: Infinity,
   });
 }
 
@@ -996,5 +999,6 @@ export function useAdminUsage() {
   return useQuery({
     queryKey: ['admin-usage'],
     queryFn: () => api.get<UserUsage[]>('/api/v1/admin/usage'),
+    gcTime: Infinity, // with useUsers
   });
 }

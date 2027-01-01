@@ -1,8 +1,9 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, ScrollRestoration, type Location } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PortalHeader } from '@/components/PortalHeader';
 import { useEvents } from '@/hooks/useEvents';
 import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
+import { useSlide } from '@/hooks/useSlide';
 
 const SECTIONS = [
   ['/admin', 'admin.fleet'],
@@ -14,14 +15,20 @@ const SECTIONS = [
   ['/admin/appearance', 'admin.appearance'],
 ] as const;
 
+// By address, not by history entry: whatever leads back to a list finds it
+// where it was. A form still opens at its title (FormPanel).
+const byPath = ({ pathname }: Location) => pathname;
+
 export function AdminLayout() {
   const { t } = useTranslation();
   const toPortal = useToPortal();
   const remoteEnabled = useRemoteEnabled();
+  const main = useSlide<HTMLElement>('/admin');
   useEvents(); // live fleet updates (SSE), polling as fallback
 
   return (
     <div className="flex-1">
+      <ScrollRestoration getKey={byPath} />
       <PortalHeader active="admin" remoteEnabled={remoteEnabled} onSelect={toPortal} />
       {/* Narrow screens: the sections wrap above the page. */}
       <div className="flex flex-col gap-4 px-3 py-6 sm:px-5 md:px-10 md:py-9 lg:flex-row lg:items-start lg:gap-6">
@@ -44,7 +51,7 @@ export function AdminLayout() {
             </NavLink>
           ))}
         </nav>
-        <main className="min-w-0 flex-1">
+        <main ref={main} className="min-w-0 flex-1">
           <Outlet />
         </main>
       </div>
