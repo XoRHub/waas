@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useViewTransitionState } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
@@ -11,6 +12,7 @@ import { useProtocolMeta, useReloadWorkspace, useUpdateProfile } from '@/hooks/u
 import { useListView } from '@/hooks/useListView';
 import { useProtocolSwitch } from '@/hooks/useProtocolSwitch';
 import { AMBER_PILL_CLASS } from '@/lib/badges';
+import { keep, kept } from '@/lib/kept';
 import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { useAuthStore } from '@/stores/authStore';
 import type { EffectivePhase } from '@/lib/lifecycle';
@@ -496,16 +498,23 @@ export function SessionCard({
  * identically everywhere.
  */
 export function FolderedGrid<T extends { id: string }>({
+  name,
   items,
   renderCard,
 }: {
+  /** What is listed: coming back to it finds its folders folded as they were. */
+  name: string;
   items: T[];
   renderCard: (item: T) => ReactNode;
 }) {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const layout = useListView() ? 'panel divide-y divide-line' : 'card-grid';
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const queryClient = useQueryClient();
+  const folded = `folded ${name}`;
+  const [collapsed, setCollapsed] = useState(
+    () => kept<Record<string, boolean>>(queryClient, folded) ?? {},
+  );
 
   const folderOf = user?.preferences?.workspaceFolders ?? {};
   const groups = new Map<string, T[]>();
@@ -528,7 +537,11 @@ export function FolderedGrid<T extends { id: string }>({
             <button
               type="button"
               aria-expanded={open}
-              onClick={() => setCollapsed((c) => ({ ...c, [folder]: open }))}
+              onClick={() => {
+                const next = { ...collapsed, [folder]: open };
+                setCollapsed(next);
+                keep(queryClient, folded, next);
+              }}
               className="focus-ring wallpaper-text mb-2 flex min-h-11 items-center gap-2.5 pr-2.5 text-ink"
             >
               <Icon

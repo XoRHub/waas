@@ -64,6 +64,7 @@ export function WorkspacesSection({ onCreate }: { onCreate: () => void }) {
 
   return (
     <FolderedGrid
+      name="workspaces"
       items={workspaces.data.data}
       renderCard={(ws) => {
         const tpl = templates.data?.data.find((t) => t.name === ws.templateRef);

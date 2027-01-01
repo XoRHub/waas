@@ -1,9 +1,7 @@
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
-import { PortalHeader, type PortalTab } from '@/components/PortalHeader';
-import { useRemoteEnabled, useToPortal } from '@/hooks/usePortalTabs';
+import { useToPortal } from '@/hooks/usePortalTabs';
 
 /** The panel of a page of settings: the way back, the title, the fields, and
  * the buttons, always in sight. It is one form, or holds its own when it has
@@ -105,8 +103,8 @@ export function FormFooter({
   );
 }
 
-/** A page of settings of the portal: its header, then the panel, whose way
- * back is the page's tab. */
+/** A page of settings of the portal: the panel, whose way back is the page's
+ * tab. */
 export function FormPage({
   tab,
   ...panel
@@ -115,30 +113,21 @@ export function FormPage({
   tab?: 'workspaces' | 'remote';
 } & Omit<ComponentProps<typeof FormPanel>, 'back' | 'onBack'>) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const toPortal = useToPortal();
-  const remoteEnabled = useRemoteEnabled(tab);
 
   return (
-    <div className="flex-1">
-      <PortalHeader
-        active={tab}
-        remoteEnabled={remoteEnabled}
-        onSelect={(tab: PortalTab) => navigate('/', { state: { tab } })}
+    <div className="mx-auto max-w-[1120px] px-3 py-6 sm:px-5 md:py-9">
+      <FormPanel
+        {...panel}
+        back={
+          tab === 'workspaces'
+            ? t('portal.tabWorkspaces')
+            : tab === 'remote'
+              ? t('remote.tab')
+              : t('profile.backToPortal')
+        }
+        onBack={() => toPortal(tab)}
       />
-      <main className="mx-auto max-w-[1120px] px-3 py-6 sm:px-5 md:py-9">
-        <FormPanel
-          {...panel}
-          back={
-            tab === 'workspaces'
-              ? t('portal.tabWorkspaces')
-              : tab === 'remote'
-                ? t('remote.tab')
-                : t('profile.backToPortal')
-          }
-          onBack={() => toPortal(tab)}
-        />
-      </main>
     </div>
   );
 }

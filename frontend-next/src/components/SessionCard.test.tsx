@@ -357,7 +357,7 @@ describe('FolderedGrid', () => {
   const grid = (workspaceFolders?: Record<string, string>) => {
     signIn({ username: 'marc', preferences: { workspaceFolders } });
     renderWithProviders(
-      <FolderedGrid items={items} renderCard={(i) => <p key={i.id}>{i.id}</p>} />,
+      <FolderedGrid name="workspaces" items={items} renderCard={(i) => <p key={i.id}>{i.id}</p>} />,
     );
   };
 

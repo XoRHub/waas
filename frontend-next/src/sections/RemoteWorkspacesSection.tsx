@@ -48,7 +48,11 @@ export function RemoteWorkspacesSection({ onCreate }: { onCreate: () => void }) 
           </button>
         </div>
       ) : (
-        <FolderedGrid items={items} renderCard={(rw) => <RemoteCard key={rw.id} remote={rw} />} />
+        <FolderedGrid
+          name="remote"
+          items={items}
+          renderCard={(rw) => <RemoteCard key={rw.id} remote={rw} />}
+        />
       )}
     </div>
   );

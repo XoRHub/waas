@@ -20,6 +20,7 @@ import { toastMutationCache } from '@/stores/toastStore';
 import type { Theme } from '@/types';
 import { LoginPage } from '@/pages/LoginPage';
 import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
+import { PortalLayout } from '@/pages/PortalLayout';
 import { PortalPage } from '@/pages/PortalPage';
 import { ConnectPage } from '@/pages/ConnectPage';
 import { SplitViewPage } from '@/pages/SplitViewPage';
@@ -108,13 +109,15 @@ const router = createBrowserRouter(
       </Route>
       <Route element={<ProtectedRoute />}>
         <Route element={<PageFrame />}>
-          <Route path="/" element={<PortalPage />} />
-          <Route path="/workspaces/new" element={<NewWorkspacePage />} />
-          <Route path="/workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
-          <Route path="/workspaces/:id/events" element={<WorkspaceEventsPage />} />
-          <Route path="/remote/new" element={<RemoteMachinePage />} />
-          <Route path="/remote/:id/edit" element={<RemoteMachinePage />} />
-          <Route path="/profile" element={<ProfilePage />} />
+          <Route element={<PortalLayout />}>
+            <Route path="/" element={<PortalPage />} />
+            <Route path="/workspaces/new" element={<NewWorkspacePage />} />
+            <Route path="/workspaces/:id/settings" element={<WorkspaceSettingsPage />} />
+            <Route path="/workspaces/:id/events" element={<WorkspaceEventsPage />} />
+            <Route path="/remote/new" element={<RemoteMachinePage />} />
+            <Route path="/remote/:id/edit" element={<RemoteMachinePage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+          </Route>
         </Route>
         <Route path="/workspaces/:id/connect" element={<ConnectPage />} />
         <Route path="/remote/:id/connect" element={<ConnectPage kind="remote" />} />

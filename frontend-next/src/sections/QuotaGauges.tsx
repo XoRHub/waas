@@ -78,7 +78,7 @@ export function Gauge(props: GaugeProps) {
         {Array.from({ length: segments }, (_, i) => (
           <div key={i} className="h-2 flex-1 overflow-hidden rounded-xs bg-line-strong/40">
             <div
-              className={`h-full ${fillColor(ratio)}`}
+              className={`h-full transition-[width,background-color] duration-300 motion-reduce:transition-none ${fillColor(ratio)}`}
               style={{ width: `${Math.min(Math.max(ratio * segments - i, 0), 1) * 100}%` }}
             />
           </div>

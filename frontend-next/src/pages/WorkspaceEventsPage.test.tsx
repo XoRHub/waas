@@ -415,9 +415,7 @@ it('asks no events for a workspace that is not one of the caller', async () => {
 
 it('goes back to the workspaces', async () => {
   await open({});
-  await userEvent.click(
-    within(screen.getByRole('main')).getByRole('button', { name: 'My workspaces' }),
-  );
+  await userEvent.click(screen.getByRole('button', { name: 'My workspaces' }));
   await leftTo('/');
   expect(portalTab()).toBe('workspaces');
 });

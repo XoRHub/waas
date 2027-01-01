@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createApiMock } from '@/test/apiMock';
 import { signIn } from '@/test/render';
@@ -19,7 +19,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
     return apiMock.api;
   },
 }));
-// jsdom has none; the administration restores the scroll of its lists.
+// jsdom has none; the layouts restore the scroll of their pages.
 window.scrollTo = () => {};
 // Each test seeds the session itself; jsdom has no EventSource.
 vi.mock('@/hooks/useSessionBoot', () => ({ useSessionBoot: () => {} }));
@@ -89,19 +89,13 @@ it.each(['/admin/templates/new', '/admin/templates/dev-tools'])(
   },
 );
 
-it('shows the footer on the profile page', async () => {
-  signIn({ username: 'alice' });
-  open('/profile');
-  expect(await screen.findByRole('heading', { name: 'My profile' })).toBeInTheDocument();
-  expect(screen.getByRole('contentinfo')).toBeInTheDocument();
-});
-
 it.each([
   ['/workspaces/new', 'New workspace'],
   ['/workspaces/w1/settings', 'Settings'],
   ['/workspaces/w1/events', 'Events'],
   ['/remote/new', 'Add a machine'],
   ['/remote/r1/edit', 'Edit the machine'],
+  ['/profile', 'My profile'],
 ])('opens the page %s', async (path, name) => {
   signIn({ username: 'alice' });
   open(path);
@@ -169,7 +163,7 @@ it('shows the next account nothing read for the previous one', async () => {
   expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
 });
 
-describe('moving around the administration', () => {
+describe('moving around', () => {
   const routed = apiMock.api.get.getMockImplementation()!;
   const kasm = {
     name: 'kasm',
@@ -188,7 +182,7 @@ describe('moving around the administration', () => {
   const main = () => screen.getByRole('main');
   const settled = () => waitFor(() => expect(main()).not.toHaveAttribute('data-slide'));
   const at = (name: string) => screen.findByRole('heading', { level: 1, name });
-  const click = async (role: 'link' | 'button', name: string) =>
+  const click = async (role: 'link' | 'button' | 'menuitem', name: string | RegExp) =>
     userEvent.click(await screen.findByRole(role, { name }));
   const search = () => screen.findByRole('searchbox');
   const alicePage = () => screen.findByRole('button', { name: 'Delete the account' });
@@ -384,6 +378,73 @@ describe('moving around the administration', () => {
     await alicePage();
     await settled();
     expect(slides).toEqual([['none', 'none']]);
+  });
+
+  describe('the portal', () => {
+    const box = { name: 'box', phase: 'Running', protocols: [] };
+    const openPortal = async () => {
+      apiMock.route('/api/v1/workspaces', [
+        { ...box, id: 'w1' },
+        { ...box, id: 'w2', name: 'filed' },
+      ]);
+      const preferences = { openWorkspaceInNewTab: false, workspaceFolders: { w2: 'API' } };
+      act(() => signIn({ username: 'root', role: 'admin', preferences }));
+      go('/');
+      await click('button', /^API/);
+      await settled();
+      slides = [];
+    };
+    const folder = () => screen.findByRole('button', { name: /^API/ });
+
+    it('slides to the settings of a workspace and back, to the list as it was left', async () => {
+      await openPortal();
+      scroll(420);
+      await click('button', 'Actions for box');
+      await click('menuitem', 'Settings');
+      expect(await at('Settings')).toHaveFocus();
+      await settled();
+      await userEvent.click(within(main()).getByRole('button', { name: 'My workspaces' }));
+      expect(await folder()).toHaveAttribute('aria-expanded', 'false');
+      expect(window.scrollY).toBe(420);
+      await settled();
+      act(() => window.history.back());
+      await at('Settings');
+      await settled();
+      expect(slides).toEqual([forward, back, back]);
+    });
+
+    it('leaves the way to a session and to the profile as it is', async () => {
+      await openPortal();
+      scroll(420);
+      await click('button', /^Open/);
+      await screen.findByText('session');
+      act(() => window.history.back());
+      await folder();
+      expect(window.scrollY).toBe(420);
+      await click('button', /root$/);
+      await click('menuitem', 'My profile');
+      await at('My profile');
+      await click('button', 'Back to portal');
+      await folder();
+      expect(slides).toEqual(Array(3).fill([undefined, undefined]));
+    });
+
+    it('scrolls each tab on its own, in one history entry', async () => {
+      await openPortal();
+      const entries = window.history.length;
+      scroll(420);
+      await click('button', 'Volumes');
+      await at('Retained volumes');
+      expect(window.scrollY).toBe(0);
+      scroll(120);
+      await toPortal();
+      expect(window.scrollY).toBe(420);
+      await click('button', 'Volumes');
+      await at('Retained volumes');
+      expect(window.scrollY).toBe(120);
+      expect(window.history.length).toBe(entries);
+      expect(slides).toEqual([]);
+    });
   });
 
   it('names nothing when the leave is refused, and slides once accepted', async () => {

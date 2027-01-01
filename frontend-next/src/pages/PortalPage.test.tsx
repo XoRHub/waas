@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
+import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation, useNavigate } from 'react-router';
+import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import { renderWithProviders, signIn } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { useAuthStore } from '@/stores/authStore';
+import { PortalLayout } from './PortalLayout';
 import { PortalPage } from './PortalPage';
 
 const apiMock = createApiMock({
@@ -24,6 +26,15 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   },
 }));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
+window.scrollTo = () => {}; // nor this
+
+const inLayout = (page: ReactElement) => (
+  <Routes>
+    <Route element={<PortalLayout />}>
+      <Route path="*" element={page} />
+    </Route>
+  </Routes>
+);
 
 const Path = () => {
   const { pathname, search } = useLocation();
@@ -39,7 +50,7 @@ const open = (remoteWorkspaces: boolean) => {
   });
   renderWithProviders(
     <>
-      <PortalPage />
+      {inLayout(<PortalPage />)}
       <Path />
     </>,
   );
@@ -142,7 +153,7 @@ describe('back from a remote machine', () => {
         : routes(path),
     );
     try {
-      renderWithProviders(<Leave />);
+      renderWithProviders(inLayout(<Leave />));
       await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
       expect(title()).toHaveTextContent('Remote machines');
       expect(tab('Remote machines')).toHaveAttribute('aria-current', 'page');
