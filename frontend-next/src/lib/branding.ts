@@ -45,21 +45,44 @@ const RADII: Record<string, Record<string, string>> = {
 // The portal's own colors (tokens.css) that the derived ones are measured
 // against when the admin leaves them alone.
 const OWN_COLORS = {
-  light: { primary: '#1d6b4a', 'on-primary': '#ffffff', surface: '#ffffff', ink: '#12301f' },
-  dark: { primary: '#8fe3b8', 'on-primary': '#25212e', surface: '#2a2633', ink: '#f7f5fa' },
+  light: {
+    primary: '#1d6b4a',
+    'on-primary': '#ffffff',
+    tint: '#d6f0dd',
+    surface: '#ffffff',
+    ink: '#12301f',
+  },
+  dark: {
+    primary: '#8fe3b8',
+    'on-primary': '#25212e',
+    tint: '#d6f0dd',
+    surface: '#2a2633',
+    ink: '#f7f5fa',
+  },
 };
 // Derived, never set by the admin: the primary color as text on a surface,
 // and the knob of a switch that is on.
 const PRIMARY_INK = '--waas-primary-ink';
 const SWITCH_KNOB = '--waas-switch-knob';
 
-const WALLPAPER = '--waas-wallpaper';
+// What .app-background paints over the page background, and how it is laid
+// when not as one picture covering the screen (index.css).
+export const WALLPAPER = '--waas-wallpaper';
+export const WALLPAPER_SIZE = '--waas-wallpaper-size';
+export const WALLPAPER_POSITION = '--waas-wallpaper-position';
+// The surface under the text that sits on the wallpaper with no card of its
+// own (.wallpaper-text, index.css): the portal's own wallpaper carries that
+// text, another may not.
+const WALLPAPER_SURFACE = '--waas-wallpaper-surface';
 const MANAGED = [
   ...COLOR_TOKENS.map((token) => `--waas-${token}`),
   PRIMARY_INK,
   SWITCH_KNOB,
   ...RADIUS_TOKENS.map((token) => `--waas-radius-${token}`),
   WALLPAPER,
+  WALLPAPER_SIZE,
+  WALLPAPER_POSITION,
+  WALLPAPER_SURFACE,
 ];
 
 function luminance(color: string) {
@@ -107,11 +130,89 @@ export function brandingLogos(branding: Branding) {
   return { light, dark: brandingImage(branding, 'logo-dark') ?? light };
 }
 
+// The patterns of the "motif" wallpaper: the size of one, and its drawing
+// in a color. The first covers the screen, the others repeat.
+const PATTERNS: Record<string, [width: number, height: number, draw: (color: string) => string]> = {
+  plis: [
+    320,
+    320,
+    (c) =>
+      `<path d="M0 0H190L70 170L0 110Z" fill="${c}" opacity=".55"/><path d="M320 60V320H150Z" fill="${c}" opacity=".35"/><path d="M70 170L190 0H320V60L150 320H0V260Z" fill="${c}" opacity=".18"/>`,
+  ],
+  w: [
+    180,
+    96,
+    (c) =>
+      `<path d="M10 14L42 82L75 30L108 82L140 14M100 -34L132 34L165 -18M55 110L75 78L100 124" fill="none" stroke="${c}" stroke-width="9" opacity=".5"/>`,
+  ],
+  windows: [
+    260,
+    200,
+    (c) =>
+      `<g fill="none" stroke="${c}" stroke-width="4" opacity=".75"><rect x="18" y="22" width="104" height="70" rx="6"/><path d="M18 40H122"/><rect x="150" y="98" width="92" height="76" rx="6"/><path d="M150 116H242"/></g>`,
+  ],
+};
+export const WALLPAPER_PATTERNS = Object.keys(PATTERNS);
+export const WALLPAPER_MODES = ['waas', 'none', 'motif', 'color', 'image'];
+/** In percent, as the API takes it. */
+export const VEIL = { min: 60, max: 95, own: 75 };
+
+/** A pattern as a CSS image, drawn in a color at an opacity. A pattern this
+ * version does not know is the first, a color that is not #rrggbb draws
+ * nothing: both end up in an address. */
+export function patternImage(pattern: string, color: string, opacity = 1) {
+  const [width, height, draw] = Object.hasOwn(PATTERNS, pattern)
+    ? PATTERNS[pattern]
+    : PATTERNS.plis;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g opacity="${Number(opacity) || 0}">${COLOR.test(color) ? draw(color) : ''}</g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+// A plain color as a background image, which is what a layer has to be.
+const layer = (color: string) => `linear-gradient(${color}, ${color})`;
+const CANVAS = 'var(--waas-canvas)';
+
+/** The wallpaper color as the pages show it: mixed with the page
+ * background, fainter in the dark theme. Undefined when not #rrggbb. */
+export function wallpaperColor(color: string, dark: boolean) {
+  return COLOR.test(color)
+    ? `color-mix(in srgb, ${color} ${dark ? 22 : 45}%, ${CANVAS})`
+    : undefined;
+}
+
+// What the wallpaper mode puts over the page background. Nothing is the
+// portal's own wallpaper: the mode says so, or lacks what it needs (a color,
+// an image for this theme), or is not known to this version.
+function wallpaperVars(branding: Branding, dark: boolean, tint: string): Record<string, string> {
+  const { mode, pattern, color, veil } = branding.wallpaper;
+  if (mode === 'none') return { [WALLPAPER]: 'none' };
+  if (mode === 'color') {
+    const mixed = wallpaperColor(color, dark);
+    return mixed ? { [WALLPAPER]: layer(mixed) } : {};
+  }
+  if (mode === 'motif') {
+    const image = { [WALLPAPER]: patternImage(pattern, tint, dark ? 0.22 : 0.8) };
+    return Object.hasOwn(PATTERNS, pattern) && pattern !== 'plis'
+      ? { ...image, [WALLPAPER_SIZE]: 'auto', [WALLPAPER_POSITION]: '0 0' }
+      : image;
+  }
+  // An uploaded wallpaper shows in this mode only, under a veil of the page
+  // background that keeps the text on it readable.
+  const image = mode === 'image' && brandingImage(branding, `wallpaper-${dark ? 'dark' : 'light'}`);
+  if (!image) return {};
+  const percent = Number.isInteger(veil) && veil >= VEIL.min && veil <= VEIL.max ? veil : VEIL.own;
+  return {
+    [WALLPAPER]: `${layer(`color-mix(in srgb, ${CANVAS} ${percent}%, transparent)`)}, url("${image}")`,
+  };
+}
+
 /** The --waas-* variables the appearance overrides in one theme. Text on
  * the primary and tint colors is derived from them unless it is set too.
  * Where the primary color does not read on the surface, text in it takes
  * the ink color (4.5 to 1), and the knob of a switch that is on the text
- * color of the primary (3 to 1). */
+ * color of the primary (3 to 1). The wallpaper is the one of the mode, the
+ * pattern drawn in the tint color; any but the portal's own puts a surface
+ * under the text that sits on it. */
 export function brandingVars(branding: Branding, dark: boolean) {
   const vars: Record<string, string> = {};
   const colors = (dark ? branding.colors?.dark : branding.colors?.light) ?? {};
@@ -130,9 +231,9 @@ export function brandingVars(branding: Branding, dark: boolean) {
   if (onSurface < 3) vars[SWITCH_KNOB] = color('on-primary');
   const radii = Object.hasOwn(RADII, branding.cornerStyle) ? RADII[branding.cornerStyle] : {};
   for (const [token, radius] of Object.entries(radii)) vars[`--waas-radius-${token}`] = radius;
-  const wallpaper = brandingImage(branding, dark ? 'wallpaper-dark' : 'wallpaper-light');
-  if (wallpaper) vars[WALLPAPER] = `url("${wallpaper}")`;
-  return vars;
+  const wallpaper = wallpaperVars(branding, dark, color('tint'));
+  if (WALLPAPER in wallpaper) wallpaper[WALLPAPER_SURFACE] = 'var(--waas-surface)';
+  return { ...vars, ...wallpaper };
 }
 
 /** Puts the appearance on an element (the page, or a preview of it), and

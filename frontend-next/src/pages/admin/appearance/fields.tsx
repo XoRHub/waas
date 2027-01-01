@@ -99,8 +99,8 @@ export function Swatches({
   options: readonly (readonly [name: string, color: string])[];
   value: string;
   onChange: (color: string) => void;
-  /** The name of the free color picker. */
-  other: string;
+  /** The name of the free color picker; without one, the options only. */
+  other?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -110,19 +110,21 @@ export function Swatches({
           type="button"
           title={name}
           aria-label={name}
-          aria-pressed={value === color}
+          aria-pressed={value.toLowerCase() === color}
           onClick={() => onChange(color)}
           style={{ background: color }}
           className="focus-ring size-7 rounded-chip border border-line-strong aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-ink"
         />
       ))}
-      <input
-        type="color"
-        aria-label={other}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="focus-ring h-7 w-10.5 cursor-pointer rounded-chip border border-line-strong bg-surface p-0.5"
-      />
+      {other && (
+        <input
+          type="color"
+          aria-label={other}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="focus-ring h-7 w-10.5 cursor-pointer rounded-chip border border-line-strong bg-surface p-0.5"
+        />
+      )}
     </div>
   );
 }

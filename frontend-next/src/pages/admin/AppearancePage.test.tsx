@@ -21,7 +21,6 @@ const acme = (): Branding => ({
   logoHeight: 0,
   colors: {},
   cornerStyle: 'default',
-  // Set through the API: this screen has no control for them yet.
   login: { layout: 'split', title: '', subtitle: '', visual: 'image' },
   wallpaper: { mode: 'color', pattern: 'w', color: '#ab12ef', veil: 80 },
   footerLinks: [
@@ -102,6 +101,10 @@ const goTo = (label: string) => userEvent.click(button(tabName(label)));
 const png = (name = 'logo.png', bytes = 10, type = 'image/png') =>
   new File([new Uint8Array(bytes)], name, { type });
 const preview = () => screen.getByRole('img', { name: ap.previewLabel });
+const radio = (name: string) => screen.getByRole('radio', { name });
+// The page drawn in the preview, which carries the variables of the draft.
+const drawn = () => preview().querySelector<HTMLElement>('.theme-scope')!;
+const wallpaperVar = () => drawn().style.getPropertyValue('--waas-wallpaper');
 // Its label is also the one of the sign-in message, on another tab.
 const announcementField = () => screen.getByPlaceholderText(ap.announcementPlaceholder);
 const toast = () => useToastStore.getState().toast;
@@ -176,7 +179,7 @@ describe('the draft', () => {
     expect(screen.getByLabelText(ap.fields.name)).toHaveValue('Bureau ACME 2');
   });
 
-  it('sends back the wallpaper and the illustration it has no control for', async () => {
+  it('sends back the wallpaper and the picture it did not change', async () => {
     await open();
     await userEvent.type(screen.getByLabelText(ap.fields.name), '!');
     await userEvent.click(saveButton());
@@ -394,6 +397,8 @@ describe('texts and links', () => {
 describe('images', () => {
   it('refuses a file too large or of another type, before any call', async () => {
     const user = userEvent.setup({ applyAccept: false });
+    server = { ...acme(), wallpaper: { ...acme().wallpaper, mode: 'image' } };
+    apiMock.route(READ, server);
     await open();
     await user.upload(screen.getByLabelText(ap.logoDark), png('big.png', (512 << 10) + 1));
     expect(toast()).toMatchObject({ tone: 'error', message: ap.imageSizeSmall });
@@ -604,6 +609,236 @@ describe('colors and style', () => {
     expect(saveButton()).toBeEnabled();
     await userEvent.click(button(ap.logoHeightReset));
     expect(saveButton()).toBeDisabled();
+  });
+});
+
+describe('the wallpaper', () => {
+  it('shows the controls of the mode only, and the mode in the preview', async () => {
+    await open();
+    await goTo(ap.tabs.portal);
+    expect(radio(ap.wallpaperModes.color)).toBeChecked();
+    expect(screen.getByLabelText(ap.wallpaperColorOther)).toHaveValue('#ab12ef');
+    expect(screen.queryByRole('slider', { name: ap.veil })).toBeNull();
+    expect(wallpaperVar()).toContain('#ab12ef 45%');
+    // The title sits on the wallpaper as on the page: on a surface with this one.
+    const title = within(preview()).getByText(en.portal.title, { selector: 'p' });
+    expect(title).toHaveClass('wallpaper-text');
+    expect(title).not.toHaveClass('panel');
+    const surface = () => drawn().style.getPropertyValue('--waas-wallpaper-surface');
+    expect(surface()).toBe('var(--waas-surface)');
+    await userEvent.click(button(ap.dark));
+    expect(wallpaperVar()).toContain('#ab12ef 22%');
+
+    await userEvent.click(radio(ap.wallpaperModes.none));
+    expect(screen.queryByLabelText(ap.wallpaperColorOther)).toBeNull();
+    expect(wallpaperVar()).toBe('none');
+    expect(button(`${ap.tabs.portal} changed`)).toBeInTheDocument();
+
+    // The pattern the server holds, then another, in the secondary color.
+    await userEvent.click(radio(ap.wallpaperModes.motif));
+    expect(radio(ap.patterns.w)).toBeChecked();
+    await userEvent.click(radio(ap.patterns.windows));
+    expect(decodeURIComponent(wallpaperVar())).toContain('<rect x="18" y="22"');
+    expect(drawn().style.getPropertyValue('--waas-wallpaper-size')).toBe('auto');
+
+    await userEvent.click(radio(ap.wallpaperModes.waas));
+    expect(wallpaperVar()).toBe('');
+    expect(surface()).toBe('');
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    // What the other modes use is kept as it was set.
+    expect((sent()[0][1] as Branding).wallpaper).toEqual({
+      mode: 'waas',
+      pattern: 'windows',
+      color: '#ab12ef',
+      veil: 80,
+    });
+  });
+
+  it('offers a color with the color mode, and takes another', async () => {
+    server = { ...acme(), wallpaper: { mode: 'waas', pattern: 'plis', color: '', veil: 75 } };
+    apiMock.route(READ, server);
+    await open();
+    await goTo(ap.tabs.portal);
+    await userEvent.click(radio(ap.wallpaperModes.color));
+    expect(button(ap.swatches.lilac)).toHaveAttribute('aria-pressed', 'true');
+    expect(wallpaperVar()).toContain('#c8bcf5 45%');
+    await userEvent.click(button(ap.swatches.skyBlue));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    expect((sent()[0][1] as Branding).wallpaper).toEqual({
+      mode: 'color',
+      pattern: 'plis',
+      color: '#b9dbfa',
+      veil: 75,
+    });
+  });
+
+  it('holds back a color mode without a color', async () => {
+    // Not what the server answers: a copy of it gone wrong.
+    server = { ...acme(), wallpaper: { ...acme().wallpaper, color: '' } };
+    apiMock.route(READ, server);
+    await open();
+    await userEvent.type(screen.getByLabelText(ap.fields.name), '!');
+    await userEvent.click(saveButton());
+    expect(screen.getByRole('alert')).toHaveTextContent(ap.issues.wallpaperColor);
+    expect(button(tabName(ap.tabs.portal))).toHaveAttribute('aria-current', 'true');
+    expect(sent()).toEqual([]);
+    await userEvent.click(button(ap.swatches.mint));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('lays a veil over an image of the theme, in the image mode', async () => {
+    await open();
+    await goTo(ap.tabs.portal);
+    expect(screen.queryByLabelText(en.profile.themeLight)).toBeNull();
+    await userEvent.click(radio(ap.wallpaperModes.image));
+    // No image yet: the WaaS wallpaper stays.
+    expect(wallpaperVar()).toBe('');
+    const file = png('wall.png');
+    await userEvent.upload(screen.getByLabelText(en.profile.themeLight), file);
+    const slider = screen.getByRole('slider', { name: ap.veil });
+    expect(slider).toHaveValue('80');
+    expect(slider).toHaveAttribute('min', '60');
+    expect(slider).toHaveAttribute('max', '95');
+    // Any value the API takes, not only the fives.
+    expect(slider).not.toHaveAttribute('step');
+    fireEvent.change(slider, { target: { value: '65' } });
+    expect(slider).toHaveAttribute('aria-valuetext', '65%');
+    expect(wallpaperVar()).toMatch(
+      /^linear-gradient\(color-mix\(in srgb, var\(--waas-canvas\) 65%, transparent\).*url\("blob:http:\/\/localhost\/\d+"\)$/,
+    );
+    // One image per theme: the dark one keeps the WaaS wallpaper.
+    await userEvent.click(button(ap.dark));
+    expect(wallpaperVar()).toBe('');
+
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    expect(sent().map(([path]) => path)).toEqual([SETTINGS, slotPath('wallpaper-light')]);
+    expect((sent()[0][1] as Branding).wallpaper).toEqual({
+      ...acme().wallpaper,
+      mode: 'image',
+      veil: 65,
+    });
+    // Another mode hides the image and keeps it.
+    await userEvent.click(radio(ap.wallpaperModes.none));
+    await userEvent.click(button(ap.light));
+    expect(wallpaperVar()).toBe('none');
+    expect(apiMock.api.delete).not.toHaveBeenCalled();
+  });
+
+  it('draws the samples on the page background of the draft', async () => {
+    document.documentElement.classList.add('dark');
+    await open();
+    await goTo(ap.tabs.colors);
+    await userEvent.click(button(ap.swatches.pearl));
+    await goTo(ap.tabs.portal);
+    // Not the page's own, which is the dark one here.
+    const canvas = (name: string) =>
+      (radio(name).nextElementSibling!.firstElementChild as HTMLElement).style.getPropertyValue(
+        '--waas-canvas',
+      );
+    expect(canvas(ap.wallpaperModes.none)).toBe('#f4f4f6');
+    await userEvent.click(radio(ap.wallpaperModes.motif));
+    expect(canvas(ap.patterns.plis)).toBe('#f4f4f6');
+  });
+
+  it('keeps back an image picked for a mode that was left, until the mode is back', async () => {
+    server = { ...acme(), wallpaper: { ...acme().wallpaper, mode: 'image' } };
+    apiMock.route(READ, server);
+    await open();
+    await goTo(ap.tabs.portal);
+    await userEvent.upload(screen.getByLabelText(en.profile.themeLight), png('wall.png'));
+    expect(saveButton()).toBeEnabled();
+    await userEvent.click(radio(ap.wallpaperModes.none));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    // The mode alone: no image goes that nothing on screen shows.
+    expect(sent().map(([path]) => path)).toEqual([SETTINGS]);
+
+    // Back before a save: the file is still there, and is the only change.
+    await userEvent.click(radio(ap.wallpaperModes.image));
+    await userEvent.upload(screen.getByLabelText(en.profile.themeLight), png('wall.png'));
+    await userEvent.click(radio(ap.wallpaperModes.none));
+    expect(saveButton()).toBeDisabled();
+    expect(button(ap.tabs.portal)).toBeInTheDocument();
+    await userEvent.click(radio(ap.wallpaperModes.image));
+    expect(wallpaperVar()).toContain(`url("blob:http://localhost/${lastUrl}")`);
+    expect(button(`${ap.tabs.portal} changed`)).toBeInTheDocument();
+    apiMock.api.put.mockClear();
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(sent().map(([path]) => path)).toEqual([SETTINGS, slotPath('wallpaper-light')]),
+    );
+  });
+
+  it('sets the page background of the light theme alone', async () => {
+    await open();
+    await goTo(ap.tabs.colors);
+    expect(button(ap.swatches.white)).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(button(ap.swatches.pearl));
+    expect(drawn().style.getPropertyValue('--waas-canvas')).toBe('#f4f4f6');
+    await userEvent.click(button(ap.dark));
+    expect(drawn().style.getPropertyValue('--waas-canvas')).toBe('');
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    expect((sent()[0][1] as Branding).colors).toEqual({ light: { canvas: '#f4f4f6' }, dark: {} });
+    // The portal's own is no color at all.
+    await userEvent.click(button(ap.swatches.white));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect((sent()[1][1] as Branding).colors).toEqual({ light: {}, dark: {} });
+  });
+});
+
+describe('the sign-in picture', () => {
+  const panel = () => preview().querySelector<HTMLElement>(':scope .panel')!;
+
+  it('puts the picture on either side, or behind the form', async () => {
+    await open();
+    await goTo(ap.tabs.login);
+    expect(radio(ap.layouts.split)).toBeChecked();
+    await userEvent.click(radio(ap.layouts.left));
+    expect(panel().parentElement).toHaveClass('justify-end');
+    await userEvent.click(radio(ap.layouts.centered));
+    expect(panel().parentElement).toHaveClass('justify-center');
+    await userEvent.click(radio(ap.layouts.left));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    expect((sent()[0][1] as Branding).login.layout).toBe('left');
+  });
+
+  it('draws the desktops, the admin’s image or the secondary color', async () => {
+    await open();
+    await goTo(ap.tabs.login);
+    const picture = () => panel().previousElementSibling!;
+    const desktop = () => preview().querySelector('img[src="/images/desktop.svg"]');
+    // Their image is chosen, and none is uploaded: the desktops stay.
+    expect(radio(ap.visuals.image)).toBeChecked();
+    expect(desktop()).not.toBeNull();
+    await userEvent.upload(
+      screen.getByLabelText(ap.visuals.image, { selector: '[type=file]' }),
+      png(),
+    );
+    expect(picture()).toHaveAttribute('src', `blob:http://localhost/${lastUrl}`);
+    expect(desktop()).toBeNull();
+    expect(button(`${ap.tabs.login} changed`)).toBeInTheDocument();
+
+    await userEvent.click(radio(ap.visuals.plain));
+    expect(picture()).toHaveClass('bg-tint');
+    // The image is for its mode only, and waits for it.
+    expect(screen.queryByLabelText(ap.visuals.image, { selector: '[type=file]' })).toBeNull();
+    expect(button(ap.tabs.login + ' changed')).toBeInTheDocument();
+    await userEvent.click(radio(ap.visuals.image));
+    expect(picture()).toHaveAttribute('src', `blob:http://localhost/${lastUrl}`);
+    await userEvent.click(radio(ap.visuals.desktop));
+    expect(desktop()).not.toBeNull();
+
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(toast()?.tone).toBe('success'));
+    // The picture alone: the file picked for another one is not sent.
+    expect(sent().map(([path]) => path)).toEqual([SETTINGS]);
+    expect((sent()[0][1] as Branding).login.visual).toBe('desktop');
   });
 });
 

@@ -37,7 +37,9 @@ export function PortalPage() {
 
       <main className="mx-auto max-w-6xl px-5 py-8 md:py-12">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h1 className="w-full text-3xl font-bold text-ink md:w-auto md:text-4xl">{title}</h1>
+          <h1 className="wallpaper-text w-full text-3xl font-bold text-ink md:w-auto md:text-4xl">
+            {title}
+          </h1>
           {/* Narrow screens: after the gauges. */}
           <div className="order-last flex flex-wrap gap-3 md:order-none">
             {activeTab !== 'volumes' && <ViewSwitch />}

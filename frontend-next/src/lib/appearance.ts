@@ -1,4 +1,4 @@
-import { brandingImage, DEFAULT_BRANDING, type BrandingSlot } from '@/lib/branding';
+import { brandingImage, DEFAULT_BRANDING, wallpaperColor, type BrandingSlot } from '@/lib/branding';
 import { said } from '@/lib/yamlShape';
 import type { Branding, BrandingLink } from '@/types';
 
@@ -167,7 +167,7 @@ export type AppearanceTab = 'identity' | 'colors' | 'login' | 'portal';
 /** What keeps the settings from being saved: where, and which message. */
 export interface AppearanceIssue {
   tab: AppearanceTab;
-  problem: 'characters' | 'linkLabel' | 'linkUrl';
+  problem: 'characters' | 'linkLabel' | 'linkUrl' | 'wallpaperColor';
   /** The field of a text, the row (from 1) of a link. */
   field?: 'name' | 'loginTitle' | 'loginSubtitle' | 'announcementText' | 'linkLabel';
   row?: number;
@@ -189,6 +189,10 @@ export function issuesOf(form: AppearanceForm): AppearanceIssue[] {
     ]),
     ...text('login', 'loginTitle', form.login.title),
     ...text('login', 'loginSubtitle', form.login.subtitle),
+    // The server asks for the color of the mode that paints one.
+    ...(form.wallpaper.mode === 'color' && !wallpaperColor(form.wallpaper.color, false)
+      ? [{ tab: 'portal' as const, problem: 'wallpaperColor' as const }]
+      : []),
     ...text('portal', 'announcementText', form.announcement.text),
   ];
 }
@@ -218,6 +222,20 @@ export function withoutImage(
   const { [slot]: _dropped, ...rest } = picked;
   void _dropped;
   return brandingImage(stored, slot) ? { ...rest, [slot]: null } : rest;
+}
+
+/** The picks a save sends. A file picked for the wallpaper or the sign-in
+ * picture waits while another mode is chosen: nothing shows it there. A
+ * removal is sent whatever the mode. */
+export function sentImages(
+  form: Pick<AppearanceForm, 'login' | 'wallpaper'>,
+  picked: PickedImages,
+): PickedImages {
+  const shown = (slot: string) =>
+    slot === 'login-visual'
+      ? form.login.visual === 'image'
+      : !slot.startsWith('wallpaper-') || form.wallpaper.mode === 'image';
+  return Object.fromEntries(Object.entries(picked).filter(([slot, pick]) => !pick || shown(slot)));
 }
 
 // Colors. The design asks for two of them and derives the rest: the primary
@@ -369,9 +387,35 @@ export const TINT_SWATCHES = [
   ['prune', '#4a3f6b'],
 ] as const;
 
+/** The page backgrounds of the light theme: pale ones only, so that the
+ * text on them stays readable. The first is the portal's own. */
+export const CANVAS_SWATCHES = [
+  ['white', '#ffffff'],
+  ['pearl', '#f4f4f6'],
+  ['paleLilac', '#f6f3fd'],
+  ['paleMint', '#f0f8f4'],
+  ['palePeach', '#fdf4f0'],
+] as const;
+/** The colors offered for the wallpaper: the pale secondary ones. */
+export const WALLPAPER_SWATCHES = [...TINT_SWATCHES.slice(0, 4), ['skyBlue', '#b9dbfa']] as const;
+
+/** The wallpaper in another mode. The color mode needs a color: without one
+ * yet, the first offered. */
+export const withWallpaperMode = (
+  wallpaper: AppearanceForm['wallpaper'],
+  mode: string,
+): AppearanceForm['wallpaper'] => ({
+  ...wallpaper,
+  mode,
+  color:
+    mode === 'color' && !wallpaperColor(wallpaper.color, false)
+      ? WALLPAPER_SWATCHES[0][1]
+      : wallpaper.color,
+});
+
 const OWN = PRESETS[0];
 const OWN_COLORS: Colors = {
-  light: { primary: OWN.primary, tint: OWN.tint, ...OWN.text },
+  light: { primary: OWN.primary, tint: OWN.tint, canvas: CANVAS_SWATCHES[0][1], ...OWN.text },
   dark: { primary: OWN.darkPrimary, tint: OWN.tint },
 };
 // A token set to the portal's own value says nothing: left out, the portal's
@@ -388,6 +432,7 @@ const without = (colors: Record<string, string>, token: string) =>
 
 export const primaryOf = (colors: Colors) => colors.light.primary ?? OWN.primary;
 export const tintOf = (colors: Colors) => colors.light.tint ?? OWN.tint;
+export const canvasOf = (colors: Colors) => colors.light.canvas ?? OWN_COLORS.light.canvas;
 /** The ready-made theme these colors are, undefined for custom ones. */
 export const presetOf = (colors: Colors) =>
   PRESETS.find(
@@ -424,6 +469,11 @@ export function withTint(colors: Colors, value: string): Colors {
     dark: { ...without(colors.dark, 'on-tint'), tint },
   });
 }
+
+/** The colors with another page background, in the light theme: the dark
+ * one keeps its own, which no pale color can be. */
+export const withCanvas = (colors: Colors, value: string): Colors =>
+  slim({ ...colors, light: { ...colors.light, canvas: value.toLowerCase() } });
 
 export const withPreset = (colors: Colors, preset: (typeof PRESETS)[number]) =>
   withTint(withPrimary(colors, preset.primary), preset.tint);

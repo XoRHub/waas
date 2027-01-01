@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
@@ -66,6 +66,39 @@ describe('LoginPage appearance', () => {
     const title = await screen.findByRole('heading', { name: 'ACME desktops' });
     expect(screen.getByText('Staff only.')).toBeInTheDocument();
     expect(title.closest('.panel')?.parentElement).not.toHaveClass('lg:justify-start');
+  });
+
+  const page = async () =>
+    (await screen.findByRole('heading', { level: 1 })).closest('.panel')!.parentElement!;
+  const DESKTOP = 'img[src="/images/desktop.svg"]';
+
+  it('puts the panel on the right for a picture on the left', async () => {
+    apiMock.route(BRANDING, { login: { ...login, layout: 'left' } });
+    open();
+    const shown = await page();
+    await waitFor(() => expect(shown).toHaveClass('lg:justify-end'));
+    // The drawn desktop, on wide screens, runs off the other edge.
+    expect(shown.querySelector(DESKTOP)?.parentElement).toHaveClass('right-[572px]', 'lg:block');
+  });
+
+  const IMAGE = '/api/v1/branding/images/login-visual?v=0a1b';
+  it.each([
+    ['image', { 'login-visual': IMAGE }, `img[src="${IMAGE}"]`],
+    // No image uploaded yet, or an address that is not the API's: the desktop.
+    ['image', {}, DESKTOP],
+    ['image', { 'login-visual': 'https://evil.example/x.png' }, DESKTOP],
+    ['plain', { 'login-visual': IMAGE }, '.bg-tint.inset-0'],
+    ['desktop', { 'login-visual': IMAGE }, DESKTOP],
+  ])('shows the picture the admin chose: %s with %j', async (visual, images, shown) => {
+    apiMock.route(BRANDING, { login: { ...login, visual }, images });
+    open();
+    const whole = await page();
+    await waitFor(() => {
+      const picture = whole.firstElementChild;
+      expect(picture?.matches(shown) || picture?.querySelector(shown)).toBeTruthy();
+    });
+    // Beside the panel, and one at a time.
+    expect(whole.children).toHaveLength(2);
   });
 });
 

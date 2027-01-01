@@ -595,8 +595,16 @@
         "mint": "Menthe",
         "softYellow": "Jaune doux",
         "peach": "Pêche",
-        "prune": "Prune"
+        "prune": "Prune",
+        "skyBlue": "Bleu ciel",
+        "white": "Blanc",
+        "pearl": "Gris perle",
+        "paleLilac": "Lilas pâle",
+        "paleMint": "Menthe pâle",
+        "palePeach": "Pêche pâle"
       },
+      "canvas": "Fond des pages",
+      "canvasHint": "En thème clair. Seulement des tons pâles, pour garder un texte lisible. Le fond d'écran WaaS le recouvre : il se voit avec les autres fonds d'écran.",
       "corners": "Angles",
       "cornerStyles": {
         "square": "Nets",
@@ -606,12 +614,44 @@
       "layout": "Disposition",
       "layouts": {
         "split": "Visuel à droite",
+        "left": "Visuel à gauche",
         "centered": "Formulaire au centre"
       },
+      "visual": "Visuel",
+      "visuals": {
+        "desktop": "Bureaux",
+        "image": "Votre image",
+        "plain": "Couleur unie"
+      },
+      "visualHint": "Les bureaux ne s'affichent que sur grand écran. Votre image ou la couleur unie, qui est la couleur secondaire, couvrent toute la page.",
+      "visualImage": "Image",
+      "visualImageHint": "PNG, JPEG ou WebP, 5 Mio au plus. Une photo large, sans texte important au centre. Sans image, les bureaux restent.",
       "texts": "Textes",
       "textsHint": "Laissés vides, ceux de WaaS s'affichent, dans la langue de chacun.",
       "wallpaper": "Fond d'écran",
-      "wallpaperHint": "PNG, JPEG ou WebP, 5 Mio au plus par image. Visible sur tout le portail, sauf les bureaux ouverts. Sans image pour un thème, le fond WaaS de ce thème reste.",
+      "wallpaperHint": "Visible sur tout le portail, sauf les bureaux ouverts, et la page de connexion quand son visuel est votre image ou la couleur unie.",
+      "wallpaperModes": {
+        "waas": "WaaS",
+        "none": "Aucun",
+        "motif": "Motif",
+        "color": "Couleur",
+        "image": "Votre image"
+      },
+      "pattern": "Motif",
+      "patterns": {
+        "plis": "Plis",
+        "w": "W",
+        "windows": "Fenêtres"
+      },
+      "patternHint": "Dessiné avec la couleur secondaire, plus discret en thème sombre.",
+      "wallpaperColor": "Couleur du fond",
+      "wallpaperColorOther": "Autre couleur de fond",
+      "wallpaperColorHint": "Mêlée au fond des pages, pour garder un texte lisible : plus discrète en thème sombre.",
+      "wallpaperImage": "Image",
+      "wallpaperImageHint": "PNG, JPEG ou WebP, 5 Mio au plus par image. Sans image pour un thème, le fond WaaS de ce thème reste.",
+      "veil": "Voile",
+      "veilHint": "La part du fond des pages posée sur l'image. Plus il est fort, plus le texte est facile à lire.",
+      "percent": "{{value}} %",
       "announcement": "Message d'information",
       "announcementHint": "Une ligne en haut du portail, pour une maintenance par exemple. Vide : rien ne s'affiche.",
       "announcementPlaceholder": "Maintenance samedi de 8 h à 10 h.",
@@ -634,7 +674,8 @@
       "issues": {
         "characters": "{{field}} : les caractères < et >, de contrôle ou invisibles ne sont pas acceptés.",
         "linkLabel": "{{field}} : une adresse a besoin d'un titre.",
-        "linkUrl": "{{field}} : l'adresse n'est pas acceptée."
+        "linkUrl": "{{field}} : l'adresse n'est pas acceptée.",
+        "wallpaperColor": "Fond d'écran : choisissez une couleur."
       },
       "slots": {
         "logo-light": "logo pour fond clair",

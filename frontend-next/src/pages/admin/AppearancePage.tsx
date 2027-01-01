@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ButtonSwitch } from '@/components/ButtonSwitch';
 import { ignoreDoubleClick } from '@/components/DialogActions';
@@ -8,6 +8,8 @@ import { TabbedPanels } from '@/components/TabbedPanels';
 import { useSaveBranding, useStoredBranding } from '@/hooks/useApi';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import {
+  CANVAS_SWATCHES,
+  canvasOf,
   formOf,
   imageIssue,
   issuesOf,
@@ -16,6 +18,7 @@ import {
   PRIMARY_SWATCHES,
   presetOf,
   primaryOf,
+  sentImages,
   settingsOf,
   settingsOver,
   shownImages,
@@ -26,16 +29,29 @@ import {
   TINT_SWATCHES,
   tintOf,
   WAAS_THEME,
+  WALLPAPER_SWATCHES,
+  withCanvas,
   withoutImage,
   withPreset,
   withPrimary,
   withTint,
+  withWallpaperMode,
   type AppearanceForm,
   type AppearanceIssue,
   type AppearanceTab,
   type PickedImages,
 } from '@/lib/appearance';
-import { brandingVars, contrastRatio, DEFAULT_BRANDING, type BrandingSlot } from '@/lib/branding';
+import {
+  brandingVars,
+  contrastRatio,
+  DEFAULT_BRANDING,
+  patternImage,
+  VEIL,
+  WALLPAPER_MODES,
+  WALLPAPER_PATTERNS,
+  wallpaperColor,
+  type BrandingSlot,
+} from '@/lib/branding';
 import { said } from '@/lib/yamlShape';
 import { toastError, toastSuccess } from '@/stores/toastStore';
 import type { Branding } from '@/types';
@@ -57,7 +73,7 @@ const TAB_SETTINGS: Record<AppearanceTab, (keyof AppearanceForm)[]> = {
   identity: ['productName', 'logoHeight', 'footerLinks'],
   colors: ['colors', 'cornerStyle'],
   login: ['login'],
-  portal: ['announcement'],
+  portal: ['wallpaper', 'announcement'],
 };
 const TAB_SLOTS: Record<AppearanceTab, BrandingSlot[]> = {
   identity: ['logo-light', 'logo-dark', 'favicon'],
@@ -73,6 +89,17 @@ const CORNERS = [
   ['default', '6px'],
   ['round', '16px'],
 ] as const;
+// The login page drawn small: the panel of the form, and the drawn desktop
+// beside or behind it.
+const LAYOUTS = [
+  ['split', 'right-0 w-1/2', 'left-2'],
+  ['left', 'left-0 w-1/2', 'right-2'],
+  ['centered', 'inset-x-2', 'left-1/3'],
+] as const;
+const VISUALS = ['desktop', 'image', 'plain'] as const;
+// Where an image goes: nothing of the portal's to show for it.
+const HATCHED =
+  'repeating-linear-gradient(45deg, var(--waas-soft) 0 7px, var(--waas-line) 7px 8px)';
 
 /** The instance appearance, edited on a draft: nothing reaches the server,
  * so nothing shows to anyone, before the save. */
@@ -167,11 +194,14 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
   const now: Record<string, unknown> = settings;
   const was: Record<string, unknown> = storedSettings;
   const settingsChanged = said(now) !== said(was);
-  const pickedSlots = SLOTS.filter((slot) => picked[slot] !== undefined);
+  // A file picked for a mode that is no longer the chosen one is no change:
+  // it waits in `picked` for the mode to come back, until the save or Cancel.
+  const sending = sentImages(form, picked);
+  const pickedSlots = SLOTS.filter((slot) => sending[slot] !== undefined);
   const changed = settingsChanged || pickedSlots.length > 0;
   const changedIn = (id: AppearanceTab) =>
     TAB_SETTINGS[id].some((key) => said(now[key]) !== said(was[key])) ||
-    TAB_SLOTS[id].some((slot) => picked[slot] !== undefined);
+    TAB_SLOTS[id].some((slot) => sending[slot] !== undefined);
   const guard = useLeaveGuard({ changed, lostOnReload: changed, title: tp('leaveTitle') });
 
   const issue = issuesOf(form).at(0);
@@ -211,7 +241,7 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
         settings: settingsChanged
           ? (fresh) => settingsOver(settingsOf(formOf(fresh)), storedSettings, settings)
           : undefined,
-        images: pickedSlots.map((slot) => [slot, picked[slot]?.file ?? null]),
+        images: pickedSlots.map((slot) => [slot, sending[slot]?.file ?? null]),
       },
       {
         onSuccess: ({ branding, failed }) => {
@@ -254,6 +284,21 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
     }).format(contrastRatio(primary, onPrimary)),
   });
   const text = (value: string) => ({ 'aria-invalid': !textAccepted(value) || undefined });
+  const tint = tintOf(form.colors);
+  const wallpaper = form.wallpaper;
+  const setWallpaper = (patch: Partial<typeof wallpaper>) =>
+    set({ wallpaper: { ...wallpaper, ...patch } });
+  // What a wallpaper choice shows: the mode drawn small in the light theme,
+  // with the draft's colors, its page background included.
+  const sampleCanvas = { '--waas-canvas': canvasOf(form.colors) } as CSSProperties;
+  const wallpaperSamples: Record<string, string> = {
+    waas: 'url("/images/wallpaper-light.svg") center / cover',
+    none: 'var(--waas-canvas)',
+    motif: `${patternImage(wallpaper.pattern, tint)} 0 0 / 90px`,
+    color: wallpaperColor(wallpaper.color, false) ?? 'var(--waas-canvas)',
+    image: HATCHED,
+  };
+  const veil = tp('percent', { value: wallpaper.veil });
   const announcement = form.announcement;
   const setAnnouncement = (patch: Partial<typeof announcement>) =>
     set({ announcement: { ...announcement, ...patch } });
@@ -367,6 +412,13 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
               other={tp('secondaryOther')}
             />
           </FieldGroup>
+          <FieldGroup label={tp('canvas')} hint={tp('canvasHint')}>
+            <Swatches
+              options={CANVAS_SWATCHES.map(([id, color]) => [tp(`swatches.${id}`), color])}
+              value={canvasOf(form.colors)}
+              onChange={(color) => set({ colors: withCanvas(form.colors, color) })}
+            />
+          </FieldGroup>
           <FieldGroup label={tp('corners')}>
             <Choices
               value={form.cornerStyle}
@@ -390,27 +442,41 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
             <Choices
               value={form.login.layout}
               onChange={(layout) => set({ login: { ...form.login, layout } })}
-              options={(['split', 'centered'] as const).map((value) => ({
+              options={LAYOUTS.map(([value, desktop, panel]) => ({
                 value,
                 label: tp(`layouts.${value}`),
-                // The panel of the form, and the drawn desktop beside or behind it.
                 sample: (
                   <span className="relative block h-14 bg-tint">
-                    <span
-                      className={`absolute inset-y-2 bg-frame ${
-                        value === 'split' ? 'right-0 w-1/2' : 'inset-x-2'
-                      }`}
-                    />
-                    <span
-                      className={`absolute inset-y-3 w-1/3 bg-surface ${
-                        value === 'split' ? 'left-2' : 'left-1/3'
-                      }`}
-                    />
+                    <span className={`absolute inset-y-2 bg-frame ${desktop}`} />
+                    <span className={`absolute inset-y-3 w-1/3 bg-surface ${panel}`} />
                   </span>
                 ),
               }))}
             />
           </FieldGroup>
+          <FieldGroup label={tp('visual')} hint={tp('visualHint')}>
+            <Choices
+              value={form.login.visual}
+              onChange={(visual) => set({ login: { ...form.login, visual } })}
+              options={VISUALS.map((value) => ({
+                value,
+                label: tp(`visuals.${value}`),
+                sample: (
+                  <span
+                    className="relative block h-14 bg-tint"
+                    style={value === 'image' ? { background: HATCHED } : undefined}
+                  >
+                    {value === 'desktop' && <span className="absolute inset-2 left-1/3 bg-frame" />}
+                  </span>
+                ),
+              }))}
+            />
+          </FieldGroup>
+          {form.login.visual === 'image' && (
+            <FieldGroup label={tp('visualImage')} hint={tp('visualImageHint')}>
+              {image('login-visual', tp('visuals.image'))}
+            </FieldGroup>
+          )}
           <Section title={tp('texts')} hint={tp('textsHint')} />
           <Field label={tp('fields.loginTitle')}>
             <input
@@ -440,11 +506,78 @@ function AppearanceEditor({ initial }: { initial: Branding }) {
       content: (
         <>
           <FieldGroup label={tp('wallpaper')} hint={tp('wallpaperHint')}>
-            <div className="flex flex-wrap items-start gap-2">
-              {image('wallpaper-light', t('profile.themeLight'))}
-              {image('wallpaper-dark', t('profile.themeDark'))}
-            </div>
+            <Choices
+              value={wallpaper.mode}
+              onChange={(mode) => set({ wallpaper: withWallpaperMode(wallpaper, mode) })}
+              options={WALLPAPER_MODES.map((value) => ({
+                value,
+                label: tp(`wallpaperModes.${value}`),
+                sample: (
+                  <span
+                    className="block h-14"
+                    style={{ ...sampleCanvas, background: wallpaperSamples[value] }}
+                  />
+                ),
+              }))}
+            />
           </FieldGroup>
+          {wallpaper.mode === 'motif' && (
+            <FieldGroup label={tp('pattern')} hint={tp('patternHint')}>
+              <Choices
+                value={wallpaper.pattern}
+                onChange={(pattern) => setWallpaper({ pattern })}
+                options={WALLPAPER_PATTERNS.map((value) => ({
+                  value,
+                  label: tp(`patterns.${value}`),
+                  sample: (
+                    <span
+                      className="block h-14 bg-canvas"
+                      style={{
+                        ...sampleCanvas,
+                        backgroundImage: patternImage(value, tint),
+                        backgroundSize: '90px',
+                      }}
+                    />
+                  ),
+                }))}
+              />
+            </FieldGroup>
+          )}
+          {wallpaper.mode === 'color' && (
+            <FieldGroup label={tp('wallpaperColor')} hint={tp('wallpaperColorHint')}>
+              <Swatches
+                options={WALLPAPER_SWATCHES.map(([id, color]) => [tp(`swatches.${id}`), color])}
+                value={wallpaper.color}
+                onChange={(color) => setWallpaper({ color: color.toLowerCase() })}
+                other={tp('wallpaperColorOther')}
+              />
+            </FieldGroup>
+          )}
+          {wallpaper.mode === 'image' && (
+            <>
+              <FieldGroup label={tp('wallpaperImage')} hint={tp('wallpaperImageHint')}>
+                <div className="flex flex-wrap items-start gap-2">
+                  {image('wallpaper-light', t('profile.themeLight'))}
+                  {image('wallpaper-dark', t('profile.themeDark'))}
+                </div>
+              </FieldGroup>
+              <FieldGroup label={tp('veil')} hint={tp('veilHint')}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="range"
+                    aria-label={tp('veil')}
+                    className="w-44"
+                    min={VEIL.min}
+                    max={VEIL.max}
+                    value={wallpaper.veil}
+                    aria-valuetext={veil}
+                    onChange={(e) => setWallpaper({ veil: Number(e.target.value) })}
+                  />
+                  <span className="text-sm text-ink">{veil}</span>
+                </div>
+              </FieldGroup>
+            </>
+          )}
           <Section title={tp('announcement')} hint={tp('announcementHint')} />
           <Field label={tp('fields.announcementText')}>
             <input
