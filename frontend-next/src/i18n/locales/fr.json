@@ -185,6 +185,22 @@
         "other": "Ce portail ne connaît pas l’état de l’espace"
       },
       "unknownCause": "{{product}} n’a pas d’explication simple pour cette erreur. Les détails peuvent aider le support.",
+      "nothingToDo": {
+        "settled": "Les alertes du démarrage sont réglées, il n’y a rien à faire.",
+        "noAlert": "Il n’y a rien à faire."
+      },
+      "filter": {
+        "label": "Type d’événement",
+        "all": "Tous",
+        "warning": "Alertes",
+        "success": "Réussites",
+        "info": "Informations",
+        "object": "Objet concerné",
+        "allObjects": "Tous les objets",
+        "shown_one": "{{count}} événement affiché",
+        "shown_other": "{{count}} événements affichés",
+        "noMatch": "Aucun événement ne correspond à ces filtres."
+      },
       "severity": {
         "warning": "Alerte :",
         "success": "Réussite :",
@@ -194,6 +210,7 @@
         "warning": "Autre alerte",
         "info": "Autre événement"
       },
+      "settled": "Réglé",
       "times_one": "{{count}} fois",
       "times_other": "{{count}} fois",
       "between_one": "{{count}} fois, de {{first}} à {{last}}",
