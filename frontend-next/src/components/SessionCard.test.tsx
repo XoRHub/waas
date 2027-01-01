@@ -203,10 +203,15 @@ describe('SessionCard morph', () => {
           ))}
         </>,
       );
-      const tagged = [...container.children].map(
-        (el) => (el as HTMLElement).style.viewTransitionName,
+      // The drawn screen or the logo, never the card or the row with its text.
+      const tagged = [...container.querySelectorAll<HTMLElement>('[style]')].filter(
+        (el) => el.style.viewTransitionName,
       );
-      expect(tagged).toEqual(['workspace-open', '']);
+      expect(tagged).toHaveLength(1);
+      expect(container.children[0]).toContainElement(tagged[0]);
+      expect(tagged[0].querySelector('h2')).toBeNull();
+      // Mounted while the transition runs: what a desktop comes back to.
+      expect(tagged[0].style.viewTransitionName).toBe('workspace-leave');
     },
   );
 });
@@ -357,7 +362,7 @@ describe('FolderedGrid', () => {
   const grid = (workspaceFolders?: Record<string, string>) => {
     signIn({ username: 'marc', preferences: { workspaceFolders } });
     renderWithProviders(
-      <FolderedGrid items={items} renderCard={(i) => <p key={i.id}>{i.id}</p>} />,
+      <FolderedGrid name="workspaces" items={items} renderCard={(i) => <p key={i.id}>{i.id}</p>} />,
     );
   };
 

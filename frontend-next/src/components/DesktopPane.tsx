@@ -84,6 +84,8 @@ export const DesktopPane = forwardRef<
     autoFocus?: boolean;
     /** The session's sound is on (the session menu's switch). */
     sound?: boolean;
+    /** The page keeps the loader up a little longer than the connection. */
+    hold?: boolean;
     /** What the page adds to the loader, its buttons included. */
     loader?: SessionLoaderLook;
   }
@@ -97,6 +99,7 @@ export const DesktopPane = forwardRef<
     onCapabilities,
     autoFocus,
     sound,
+    hold,
     loader,
   },
   ref,
@@ -273,12 +276,13 @@ export const DesktopPane = forwardRef<
 
   const Viewer = session && viewerComponentFor(session.result.protocol);
 
+  const shown = hold && state === 'connected' ? 'connecting' : state;
   const statusText =
-    state === 'connecting'
+    shown === 'connecting'
       ? t('connect.connecting')
-      : state === 'disconnected'
+      : shown === 'disconnected'
         ? t(idle ? 'connect.idleTimeout' : 'connect.disconnected')
-        : state === 'failed'
+        : shown === 'failed'
           ? t('connect.failed')
           : t('connect.connected');
 
@@ -288,9 +292,10 @@ export const DesktopPane = forwardRef<
           which captures Tab. */}
       <SessionLoader
         {...loader}
-        phase={LOADER_PHASES[state]}
+        phase={LOADER_PHASES[shown]}
         text={statusText}
         detail={failDetail}
+        keepFocus={state === 'connected'}
       />
       <div
         ref={containerRef}
@@ -302,7 +307,7 @@ export const DesktopPane = forwardRef<
         role="application"
         tabIndex={state === 'connected' ? 0 : -1}
         className={`dark relative isolate h-full w-full overflow-hidden bg-black outline-none focus:ring-1 focus:ring-focus/60 ${
-          state === 'connected' ? 'session-desktop' : ''
+          shown === 'connected' ? 'session-desktop' : ''
         }`}
       >
         <div ref={displayRef} className={state === 'connected' ? 'h-full w-full' : 'hidden'} />

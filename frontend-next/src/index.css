@@ -190,13 +190,22 @@ main :has(.fill-page:not([hidden] *)) {
     stroke-dashoffset: -100;
   }
 }
+/* The desktop first fades in over the small screen, at its very size and place,
+   then grows: without that pause the two never read as one object. */
 .session-desktop {
-  animation: session-desktop 450ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  animation: session-desktop 720ms cubic-bezier(0.62, 0, 0.12, 1);
 }
 @keyframes session-desktop {
-  from {
+  0%,
+  22% {
     transform: scale(var(--frame-scale));
     border-radius: calc(var(--waas-radius-menu) / var(--frame-scale));
+  }
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -206,29 +215,70 @@ main :has(.fill-page:not([hidden] *)) {
   }
 }
 
-/* Card → small screen morph when opening a session in the same tab, and
-   back from the desktop to its card when leaving it. The card is tagged
-   view-transition-name: workspace-open for the length of the transition
-   (SessionCard); on the connect page the small screen carries the name,
-   then the whole page once the desktop is there. canMorph feature-detects
-   support and prefers-reduced-motion; the media query below is belt and
-   braces. */
-::view-transition-group(workspace-open) {
-  animation-duration: 350ms;
-  /* Ease-out: fast growth out of the card, settling into place. */
-  animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
+/* Drawn screen of the card → small screen when opening a session in the same
+   tab (workspace-open), and back from the desktop to it when leaving
+   (workspace-leave). useMorph gives the name for the length of the transition
+   only, to one element at a time: the stage of the card or the logo of the row
+   (SessionCard), and the small screen, or the whole page once the desktop shows
+   (ConnectPage). Never to what holds text or buttons: a picture of it is
+   stretched on the way. canMorph feature-detects support and
+   prefers-reduced-motion; the media query below is belt and braces. */
+::view-transition-group(workspace-open),
+::view-transition-group(workspace-leave) {
+  z-index: 2;
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
 }
+/* Both pictures fill the moving box, cropped rather than stretched. The larger
+   one, sharp at any size, is there all the way; the one of the card is only
+   seen over it while the box has about its size. */
 ::view-transition-old(workspace-open),
-::view-transition-new(workspace-open) {
-  animation-duration: 350ms;
-  /* Keep both snapshots filling the morphing group box — the card and
-     what it becomes have very different aspect ratios. */
+::view-transition-new(workspace-open),
+::view-transition-old(workspace-leave),
+::view-transition-new(workspace-leave) {
+  animation: none;
+  width: 100%;
   height: 100%;
+  object-fit: cover;
+  overflow: clip;
+  border-radius: var(--waas-radius-card);
 }
-::view-transition-old(root),
+::view-transition-old(workspace-open) {
+  z-index: 1;
+  animation: picture-out 120ms linear both;
+}
+::view-transition-new(workspace-leave) {
+  animation: picture-in 120ms 220ms linear both;
+}
+/* Firefox squeezes this picture where cover would start it outside the box. */
+@supports (-moz-appearance: none) {
+  ::view-transition-old(workspace-leave) {
+    object-position: 0 0;
+  }
+}
+/* The next page is there at once, the one that is left fades out over it. Own
+   keyframes: the browser's add the two pictures up, which flashes white when
+   only one of them fades. */
 ::view-transition-new(root) {
-  /* Keep the page cross-fade in step with the morph. */
-  animation-duration: 300ms;
+  animation: none;
+}
+::view-transition-old(root) {
+  z-index: 1;
+  animation: picture-out 130ms ease-in both;
+}
+/* No card to land on: the picture of the desktop fades where it is. */
+::view-transition-old(workspace-leave):only-child {
+  animation: picture-out 130ms ease-in both;
+}
+@keyframes picture-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes picture-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* A page of an area slides out, the next one in; what is around them stays
@@ -250,15 +300,15 @@ main :has(.fill-page:not([hidden] *)) {
 :root:has([data-slide='back']) {
   --slide: -1;
 }
-/* The page underneath is the new one already: a click goes to it. */
-:root:has([data-slide])::view-transition {
+/* The page underneath is the new one already: a click goes to it. The color:
+   without one, Firefox flashes that of <body> over the whole movement in the
+   dark theme. */
+::view-transition {
   pointer-events: none;
+  background-color: var(--waas-canvas);
 }
 :root:has([data-slide])::view-transition-old(root) {
   display: none;
-}
-:root:has([data-slide])::view-transition-new(root) {
-  animation: none;
 }
 /* A toast stays above the page that slides. One at a time, so one name; one
    that left is not shown again. */

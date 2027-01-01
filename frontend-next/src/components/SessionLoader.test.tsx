@@ -60,8 +60,13 @@ it.each(['off', 'error'] as const)(
   },
 );
 
-it('leaves only the announcement under a connected desktop', () => {
-  render(loader('done'));
+it('stays under a connected desktop, silent but for the announcement', () => {
+  const { container } = render(
+    <SessionLoader phase="done" text="text done" name="Desk" morph="workspace-leave" />,
+  );
+  const frame = container.querySelector<HTMLElement>('.session-frame');
+  expect(frame).toHaveAttribute('aria-hidden', 'true');
+  expect(frame?.style.viewTransitionName).toBeFalsy();
   expect(screen.getByRole('status')).toHaveTextContent('text done');
   expect(screen.queryByRole('heading')).toBeNull();
   expect(screen.queryByRole('button')).toBeNull();

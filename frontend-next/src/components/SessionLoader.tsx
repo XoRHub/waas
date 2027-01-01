@@ -11,8 +11,8 @@ export interface SessionLoaderLook {
   name?: string;
   logo?: ReactNode;
   /** The small screen is the landing surface of the portal card's morph:
-   *  one per page (see index.css, workspace-open). */
-  morph?: boolean;
+   *  one per page (see useMorph). */
+  morph?: string;
   /** When the wait began, if earlier than this loader. */
   since?: number;
   onBack?: () => void;
@@ -23,8 +23,8 @@ export interface SessionLoaderLook {
 /**
  * The small framed screen a desktop comes out of. `busy`: a line runs
  * around it; `off` and `error`: the cause and what to do instead; `done`:
- * the desktop covers it, only the backdrop and the announcement stay. It
- * fills its parent, which must be positioned.
+ * the desktop fades in over it, grows, then covers it. It fills its parent,
+ * which must be positioned.
  */
 export function SessionLoader({
   phase,
@@ -36,11 +36,14 @@ export function SessionLoader({
   since,
   onBack,
   action,
+  keepFocus,
 }: SessionLoaderLook & {
   phase: 'busy' | 'off' | 'error' | 'done';
   /** The step, or the cause. */
   text: string;
   detail?: string | null;
+  /** The desktop behind is connected: a press must not take the keyboard from it. */
+  keepFocus?: boolean;
 }) {
   const { t } = useTranslation();
   const busy = phase === 'busy';
@@ -78,14 +81,19 @@ export function SessionLoader({
   );
 
   return (
-    <div className={`app-background absolute inset-0 ${phase === 'done' ? '' : 'z-10'}`}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- not an interaction: a connected desktop behind has the keyboard already
+    <div
+      onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
+      className={`app-background absolute inset-0 ${phase === 'done' ? '' : 'z-10'}`}
+    >
       <div className="session-loader h-full overflow-y-auto bg-canvas/50 text-ink">
-        {phase !== 'done' && (
-          <div
-            className={`session-frame relative row-start-2 flex items-center justify-center rounded-menu bg-glass text-frame shadow-card ${
-              morph ? '[view-transition-name:workspace-open]' : ''
-            }`}
-          >
+        {/* Still there once done: the desktop fades in over it. */}
+        <div
+          aria-hidden={phase === 'done'}
+          style={{ viewTransitionName: phase === 'done' ? undefined : morph }}
+          className="session-frame relative row-start-2 flex items-center justify-center rounded-menu bg-glass text-frame shadow-card"
+        >
+          {phase !== 'done' && (
             <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
               <rect
                 className={`fill-none stroke-3 ${phase === 'error' ? 'stroke-error' : 'stroke-ink/15'}`}
@@ -103,15 +111,15 @@ export function SessionLoader({
                 />
               )}
             </svg>
-            {phase === 'error' ? (
-              <Icon name="alert" className="size-12 text-alert" />
-            ) : (
-              <div className={busy ? '' : 'opacity-50 grayscale'}>
-                {logo ?? <Icon name="screen" className="size-12" />}
-              </div>
-            )}
-          </div>
-        )}
+          )}
+          {phase === 'error' ? (
+            <Icon name="alert" className="size-12 text-alert" />
+          ) : (
+            <div className={phase === 'off' ? 'opacity-50 grayscale' : ''}>
+              {logo ?? <Icon name="screen" className="size-12" />}
+            </div>
+          )}
+        </div>
         {/* pb-16: room for the split view's own Retry, over the pane. */}
         <div
           className={`row-start-3 flex flex-col items-center gap-1 px-4 pt-5 text-center ${

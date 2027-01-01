@@ -59,6 +59,7 @@ export function useWorkspaces() {
       const items = query.state.data?.data ?? [];
       return items.some(isTransient) ? 3000 : 15000;
     },
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -294,6 +295,7 @@ export function useRemoteWorkspaces(enabled: boolean) {
     // Remote entries carry no lifecycle phase, but edits from another
     // tab/device should still land without a manual reload.
     refetchInterval: 30000,
+    gcTime: Infinity, // with useUsers
   });
 }
 
@@ -472,6 +474,7 @@ export function useVolumes() {
   return useQuery({
     queryKey: ['volumes'],
     queryFn: () => api.get<RetainedVolume[]>('/api/v1/volumes'),
+    gcTime: Infinity, // with useUsers
   });
 }
 

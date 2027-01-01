@@ -1058,7 +1058,7 @@ describe('steps and address', () => {
     expect(address()).toBe('/workspaces/new?template=xfce');
     expect(screen.getByLabelText(/Display name/)).toHaveValue('API');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Volumes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'My workspaces' }));
     await userEvent.click(dialog().getByRole('button', { name: 'Leave the page' }));
     await waitFor(() => expect(address()).toBe('/'));
   });

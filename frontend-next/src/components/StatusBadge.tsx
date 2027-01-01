@@ -12,12 +12,20 @@ export const TONES = {
 };
 export type Tone = keyof typeof TONES;
 
-/** A state: its word, behind a small square of its color. */
+/** A state: its word, behind a small square of its color, which pulses while
+ * it is on its way to another. */
 export function StateChip({ tone, children }: { tone: Tone; children: ReactNode }) {
   const [chip, square] = TONES[tone];
   return (
     <span className={`chip inline-flex items-center gap-1.5 ${chip}`}>
-      <span aria-hidden="true" className={`size-2 shrink-0 rounded-[2px] ${square}`} />
+      <span
+        aria-hidden="true"
+        className={`size-2 shrink-0 rounded-[2px] ${square} ${
+          tone === 'wait'
+            ? 'animate-pulse [animation-duration:1.1s] motion-reduce:animate-none'
+            : ''
+        }`}
+      />
       {children}
     </span>
   );

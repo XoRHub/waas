@@ -33,7 +33,8 @@ export function AppIcon({
       loading="lazy"
       width={size}
       height={size}
-      className={`shrink-0 ${className}`}
+      // Its height settles as it loads: Firefox must not hold the scroll on it.
+      className={`shrink-0 [overflow-anchor:none] ${className}`}
     />
   );
 }
