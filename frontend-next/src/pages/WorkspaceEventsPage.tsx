@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ButtonSwitch } from '@/components/ButtonSwitch';
 import { FilterButtons } from '@/components/FilterButtons';
-import { FormPage, FormPageStatus } from '@/components/FormPage';
+import { FormPage, FormStatus } from '@/components/FormPage';
 import { Icon, type IconName } from '@/components/Icon';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { StatusBadge, TONES, phaseTone, type Tone } from '@/components/StatusBadge';
@@ -36,14 +36,14 @@ export function WorkspaceEventsPage() {
 
   if (!workspace)
     return (
-      <FormPageStatus
-        tab="workspaces"
-        title={t('portal.events.menu')}
-        pending={!workspaces.isFetchedAfterMount}
-        error={workspaces.isError && t('portal.loadError')}
-        notFound={t('connect.notFound')}
-        onRetry={() => void workspaces.refetch()}
-      />
+      <FormPage tab="workspaces" title={t('portal.events.menu')}>
+        <FormStatus
+          pending={!workspaces.isFetchedAfterMount}
+          error={workspaces.isError && t('portal.loadError')}
+          notFound={t('connect.notFound')}
+          onRetry={() => void workspaces.refetch()}
+        />
+      </FormPage>
     );
   return <WorkspaceEvents key={id} workspace={workspace} />;
 }

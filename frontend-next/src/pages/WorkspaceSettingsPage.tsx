@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
-import { FormPage, FormPageStatus } from '@/components/FormPage';
+import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
 import { sectionedParams } from '@/components/ParamField';
 import {
@@ -54,19 +54,35 @@ function WorkspaceSettingsOf({ id }: { id?: string }) {
   // back: not one cached before the page opened.
   const ready = useLatch(!loading && workspaces.isSuccess && workspaces.isFetchedAfterMount);
   const workspace = workspaces.data?.data.find((ws) => ws.id === id);
+  const toTarget = useWorkspaceTarget();
+  const target = workspace && toTarget(workspace);
+  const failed = !ready && workspaces.isError;
 
-  if (!workspace || !ready)
-    return (
-      <FormPageStatus
-        tab="workspaces"
-        title={t('portal.settings.menu')}
-        pending={!ready}
-        error={!ready && workspaces.isError && t('portal.loadError')}
-        notFound={t('connect.notFound')}
-        onRetry={() => void workspaces.refetch()}
-      />
-    );
-  return <WorkspaceSettings workspace={workspace} />;
+  return (
+    <FormPage
+      // One page while it loads: its card turns into its icon meanwhile. After a
+      // failure, another one: the title takes the focus back from Retry.
+      key={String(failed)}
+      tab="workspaces"
+      icon={target && <AppIcon icon={target.icon} os={target.os} size={28} />}
+      title={
+        target
+          ? t('portal.settings.title', { name: target.displayName })
+          : t('portal.settings.menu')
+      }
+    >
+      {workspace && ready ? (
+        <WorkspaceSettings workspace={workspace} />
+      ) : (
+        <FormStatus
+          pending={!ready}
+          error={failed && t('portal.loadError')}
+          notFound={t('connect.notFound')}
+          onRetry={() => void workspaces.refetch()}
+        />
+      )}
+    </FormPage>
+  );
 }
 
 // One navigation, two kinds of sections. "Connection" tunes the guacd
@@ -83,7 +99,6 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   const updateProfile = useUpdateProfile({ inlineError: true });
   const updateOverrides = useUpdateWorkspaceOverrides();
   const meta = useProtocolMeta();
-  const target = useWorkspaceTarget()(workspace);
   const toPortal = useToPortal();
   const runtime = useRuntimeSettings(workspace);
   // In the address, for a reload; not in the history: back leaves the page.
@@ -289,28 +304,8 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
 
   return (
     <>
-      <FormPage
-        tab="workspaces"
-        icon={<AppIcon icon={target.icon} os={target.os} size={28} />}
-        title={t('portal.settings.title', { name: target.displayName })}
-        onSubmit={onSubmit}
-        // One section must not hold back the others; the server validates all.
-        noValidate
-        footer={
-          <DialogActions
-            error={
-              updateOverrides.error?.message ??
-              (profileError && updateOverrides.isSuccess
-                ? t('portal.settings.partlySaved', { error: profileError })
-                : profileError)
-            }
-            onCancel={() => toPortal('workspaces')}
-            label={t('app.save')}
-            disabled={saving}
-            changed={changed}
-          />
-        }
-      >
+      {/* One section must not hold back the others; the server validates all. */}
+      <form onSubmit={onSubmit} noValidate>
         <div className="pb-8">
           <TabbedPanels
             active={section}
@@ -439,7 +434,21 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
             }
           />
         </div>
-      </FormPage>
+        <FormFooter className="-mx-4 sm:-mx-9">
+          <DialogActions
+            error={
+              updateOverrides.error?.message ??
+              (profileError && updateOverrides.isSuccess
+                ? t('portal.settings.partlySaved', { error: profileError })
+                : profileError)
+            }
+            onCancel={() => toPortal('workspaces')}
+            label={t('app.save')}
+            disabled={saving}
+            changed={changed}
+          />
+        </FormFooter>
+      </form>
       {guard.dialog}
     </>
   );

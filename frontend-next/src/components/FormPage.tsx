@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
+import { useTitleMorph } from '@/hooks/useMorph';
 import { useToPortal } from '@/hooks/usePortalTabs';
 
 /** The panel of a page of settings: the way back, the title, the fields, and
@@ -10,6 +12,7 @@ export function FormPanel({
   back,
   onBack,
   icon,
+  morph,
   avatar,
   title,
   subtitle,
@@ -22,6 +25,8 @@ export function FormPanel({
   back: string;
   onBack: () => void;
   icon?: ReactNode;
+  /** The name of the icon while a card turns into it (useTitleMorph). */
+  morph?: string;
   /** In place of the icon, as it comes: it brings its own shape. */
   avatar?: ReactNode;
   title: string;
@@ -57,7 +62,10 @@ export function FormPanel({
         <div className="mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="flex max-w-full items-center gap-4">
             {icon && (
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-tint">
+              <span
+                style={{ viewTransitionName: morph }}
+                className="flex size-11 shrink-0 items-center justify-center rounded-card bg-tint text-on-tint"
+              >
                 {icon}
               </span>
             )}
@@ -111,14 +119,16 @@ export function FormPage({
 }: {
   /** Absent: a page of the account, under no tab. */
   tab?: 'workspaces' | 'remote';
-} & Omit<ComponentProps<typeof FormPanel>, 'back' | 'onBack'>) {
+} & Omit<ComponentProps<typeof FormPanel>, 'back' | 'onBack' | 'morph'>) {
   const { t } = useTranslation();
   const toPortal = useToPortal();
+  const morph = useTitleMorph(useLocation().pathname);
 
   return (
     <div className="mx-auto max-w-[1120px] px-3 py-6 sm:px-5 md:py-9">
       <FormPanel
         {...panel}
+        morph={morph}
         back={
           tab === 'workspaces'
             ? t('portal.tabWorkspaces')
@@ -129,29 +139,6 @@ export function FormPage({
         onBack={() => toPortal(tab)}
       />
     </div>
-  );
-}
-
-/** The page of an item while it is not there: loading, not loaded, or gone. */
-export function FormPageStatus({
-  pending,
-  error,
-  notFound,
-  onRetry,
-  ...page
-}: {
-  tab: 'workspaces' | 'remote';
-  title: string;
-  pending: boolean;
-  /** Why the item could not be loaded. */
-  error?: string | false;
-  notFound: string;
-  onRetry: () => void;
-}) {
-  return (
-    <FormPage {...page}>
-      <FormStatus pending={pending} error={error} notFound={notFound} onRetry={onRetry} />
-    </FormPage>
   );
 }
 

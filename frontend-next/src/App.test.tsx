@@ -403,21 +403,57 @@ describe('moving around', () => {
       scroll(420);
       await click('button', 'Actions for box');
       await click('menuitem', 'Settings');
-      expect(await at('Settings')).toHaveFocus();
+      expect(await at('Settings of “box”')).toHaveFocus();
       await settled();
       await userEvent.click(within(main()).getByRole('button', { name: 'My workspaces' }));
       expect(await folder()).toHaveAttribute('aria-expanded', 'false');
       expect(window.scrollY).toBe(420);
       await settled();
       act(() => window.history.back());
-      await at('Settings');
+      await at('Settings of “box”');
       await settled();
       expect(slides).toEqual([forward, back, back]);
       // A tab from a page of the portal is a move, which Back undoes.
       await click('button', 'Volumes');
       await at('Retained volumes');
       act(() => window.history.back());
-      await at('Settings');
+      await at('Settings of “box”');
+    });
+
+    // Unmounted on the way, the icon would cut the movement.
+    it.each([
+      ['/api/v1/workspaces', 'box', 'Settings'],
+      ['/api/v1/remote-workspaces', 'nas', 'Edit'],
+    ])('turns a card into the icon of its page while %s is read', async (path, name, item) => {
+      apiMock.route('/api/v1/me/quota', { features: { remoteWorkspaces: true } });
+      apiMock.route('/api/v1/remote-workspaces', [
+        { id: 'r1', name: 'nas', hostname: 'nas.lan', protocol: 'ssh', port: 22 },
+      ]);
+      await openPortal();
+      if (name === 'nas') await click('button', 'Remote machines');
+      await screen.findByRole('button', { name: `Actions for ${name}` });
+      let finish = () => {};
+      end = new Promise((resolve) => (finish = resolve));
+      let read = () => {};
+      const held = new Promise<void>((resolve) => (read = resolve));
+      apiMock.api.get.mockImplementation((url) =>
+        url === path ? held.then(() => routed(url)) : routed(url),
+      );
+      const moving = () =>
+        [...main().querySelectorAll<HTMLElement>('[style]')].filter(
+          (el) => el.style.viewTransitionName,
+        );
+      await click('button', `Actions for ${name}`);
+      await click('menuitem', item);
+      await screen.findByText('Loading…');
+      const icon = moving();
+      expect(icon).toHaveLength(1);
+      read();
+      await screen.findByRole('button', { name: 'Save' });
+      expect(moving()).toEqual(icon);
+      finish();
+      await settled();
+      expect(moving()).toEqual([]);
     });
 
     it('leaves the way to a session and to the profile as it is', async () => {

@@ -222,26 +222,36 @@ main :has(.fill-page:not([hidden] *)) {
    (SessionCard), and the small screen, or the whole page once the desktop shows
    (ConnectPage). Never to what holds text or buttons: a picture of it is
    stretched on the way. canMorph feature-detects support and
-   prefers-reduced-motion; the media query below is belt and braces. */
+   prefers-reduced-motion; the media query below is belt and braces.
+   The same goes for the drawn screen of the card and the icon next to the title
+   of a page it opens (card-title), which fade into each other on the way. */
+::view-transition-group(card-title),
 ::view-transition-group(workspace-open),
 ::view-transition-group(workspace-leave) {
   z-index: 2;
   animation-duration: 340ms;
   animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
 }
-/* Both pictures fill the moving box, cropped rather than stretched. The larger
-   one, sharp at any size, is there all the way; the one of the card is only
-   seen over it while the box has about its size. */
+/* Both pictures fill the moving box, cropped rather than stretched. */
+::view-transition-old(card-title),
+::view-transition-new(card-title),
 ::view-transition-old(workspace-open),
 ::view-transition-new(workspace-open),
 ::view-transition-old(workspace-leave),
 ::view-transition-new(workspace-leave) {
-  animation: none;
   width: 100%;
   height: 100%;
   object-fit: cover;
   overflow: clip;
   border-radius: var(--waas-radius-card);
+}
+/* The larger one, sharp at any size, is there all the way; the one of the card
+   is only seen over it while the box has about its size. */
+::view-transition-old(workspace-open),
+::view-transition-new(workspace-open),
+::view-transition-old(workspace-leave),
+::view-transition-new(workspace-leave) {
+  animation: none;
 }
 ::view-transition-old(workspace-open) {
   z-index: 1;
@@ -322,15 +332,18 @@ main :has(.fill-page:not([hidden] *)) {
 ::view-transition-old(toast) {
   display: none;
 }
-/* Where the old page was, scroll included, until the new one comes in. */
+/* Where the old page was, scroll included, until the new one comes in. An icon
+   or a screen with no other to turn into moves with its page. */
 ::view-transition-group(page-slide) {
   animation-duration: 80ms;
   animation-timing-function: step-end;
 }
-::view-transition-old(page-slide) {
+::view-transition-old(page-slide),
+::view-transition-old(card-title):only-child {
   animation: slide-out 130ms cubic-bezier(0.2, 0, 0.1, 1) both;
 }
-::view-transition-new(page-slide) {
+::view-transition-new(page-slide),
+::view-transition-new(card-title):only-child {
   animation: slide-in 260ms cubic-bezier(0.2, 0, 0.1, 1) 80ms both;
 }
 @keyframes slide-out {

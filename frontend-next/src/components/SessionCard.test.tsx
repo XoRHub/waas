@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { matchPath } from 'react-router';
 import { act, cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
@@ -20,7 +21,7 @@ vi.mock('@/lib/api', () => ({
 const transition = vi.hoisted(() => ({ url: '' }));
 vi.mock('react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router')>()),
-  useViewTransitionState: (to: string) => to === transition.url,
+  useViewTransitionState: (to: string) => matchPath(to, transition.url) !== null,
 }));
 
 afterEach(() => {
@@ -184,10 +185,16 @@ describe('SessionCard protocols', () => {
 
 describe('SessionCard morph', () => {
   // Two elements with the same name would cancel the whole transition.
-  it.each(['cards', 'list'])(
-    'tags the card a transition opens or leaves, and no other (%s)',
-    (portalView) => {
-      transition.url = '/workspaces/w1/connect';
+  // Mounted while the transition runs: what a page comes back to.
+  it.each([
+    ['cards', 'connect', 'workspace-leave'],
+    ['list', 'connect', 'workspace-leave'],
+    ['cards', 'settings', 'card-title'],
+    ['list', 'events', 'card-title'],
+  ])(
+    'tags the card a transition opens or leaves, and no other (%s, %s)',
+    (portalView, page, name) => {
+      transition.url = `/workspaces/w1/${page}`;
       signIn({ username: 'marc', preferences: { portalView } });
       const { container } = renderWithProviders(
         <>
@@ -210,8 +217,7 @@ describe('SessionCard morph', () => {
       expect(tagged).toHaveLength(1);
       expect(container.children[0]).toContainElement(tagged[0]);
       expect(tagged[0].querySelector('h2')).toBeNull();
-      // Mounted while the transition runs: what a desktop comes back to.
-      expect(tagged[0].style.viewTransitionName).toBe('workspace-leave');
+      expect(tagged[0].style.viewTransitionName).toBe(name);
     },
   );
 });
