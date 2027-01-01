@@ -5,6 +5,11 @@ import { UNSAFE_DataRouterContext, useLocation, useViewTransitionState } from 'r
 const partsOf = (area: string, pathname: string) =>
   pathname.slice(area.length).split('/').filter(Boolean);
 
+const release = (slid: HTMLElement) => {
+  delete slid.dataset.slideIn;
+  slid.style.minHeight = '';
+};
+
 /**
  * Slides the element it is given to between the pages of `area` (an address,
  * whose layout holds the element) on the navigations that ask for a view
@@ -42,8 +47,7 @@ export function useSlide<T extends HTMLElement>(area: string) {
     slid.dataset.slide = samePage || !related ? 'none' : back ? 'back' : 'forward';
     return () => {
       delete slid.dataset.slide;
-      delete slid.dataset.slideIn;
-      slid.style.minHeight = '';
+      release(slid);
     };
   }, [running, area, router]);
 
@@ -54,6 +58,8 @@ export function useSlide<T extends HTMLElement>(area: string) {
     if (!slid?.dataset.slide || slid.dataset.slide === 'none') return;
     slid.style.minHeight = `${slid.getBoundingClientRect().height}px`;
     slid.dataset.slideIn = '';
+    // A move without a transition can cut in: its scroll and height are its own.
+    return () => release(slid);
   }, [location]);
 
   useEffect(() => {

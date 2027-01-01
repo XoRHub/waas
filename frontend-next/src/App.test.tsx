@@ -418,6 +418,21 @@ describe('moving around the administration', () => {
     expect(main().style.minHeight).toBe('');
   });
 
+  it('lets the height go before a section opened mid-slide finds its scroll', async () => {
+    let finish = () => {};
+    end = new Promise((resolve) => (finish = resolve));
+    await click('link', 'Open the page of alice');
+    await alicePage();
+    expect(main()).toHaveAttribute('data-slide-in');
+    let held: boolean | undefined;
+    vi.stubGlobal('scrollTo', () => (held = main().hasAttribute('data-slide-in')));
+    await click('link', 'Policies');
+    await at('Policies');
+    expect(held).toBe(false);
+    finish();
+    await settled();
+  });
+
   it('opens at once where the browser has no transition', async () => {
     delete (document as { startViewTransition?: unknown }).startViewTransition;
     await click('link', 'Open the page of alice');
