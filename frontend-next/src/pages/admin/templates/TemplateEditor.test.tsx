@@ -4,7 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { parse as parseYamlText, stringify as yamlText } from 'yaml';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
-import { StepButtons } from '@/test/steps';
+import { keepsItsSteps, stepButton, StepButtons, stepStates } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta } from '@/test/protocolMeta';
 import en from '@/i18n/locales/en.json';
@@ -956,7 +956,7 @@ describe('TemplateEditor — a new template, step by step', () => {
     await userEvent.click(screen.getByRole('button', { name: en.portal.create.back }));
     at('options');
     expect(workload()).toHaveValue('nodeSelector:\n  disk: ssd\n');
-    await userEvent.click(screen.getByRole('button', { name: new RegExp(`${tp.steps.desktop}$`) }));
+    await userEvent.click(stepButton(tp.steps.desktop));
     at('desktop');
     expect(screen.getByLabelText(tp.displayName)).toHaveValue('Fresh');
 
@@ -969,6 +969,32 @@ describe('TemplateEditor — a new template, step by step', () => {
       protocols: [{ name: 'vnc', port: 5901 }],
       workload: { nodeSelector: { disk: 'ssd' } },
     });
+  });
+
+  it('keeps its steps accepted on the way back, each holding what it needs', async () => {
+    renderNew({ ...withVnc, image: 'img:1' });
+    for (let step = 0; step < 6; step++) await next();
+    const port = () => screen.getByLabelText(tp.port);
+    const type = (value: string) => fireEvent.change(port(), { target: { value } });
+    await keepsItsSteps({
+      names: Object.values(tp.steps),
+      spoil: () => type('70000'),
+      mend: () => type('5902'),
+      kept: () => expect(port()).toHaveValue(5901),
+    });
+  });
+
+  it('keeps its steps accepted through the YAML, but one it made invalid', async () => {
+    renderNew({ ...withVnc, image: 'img:1' });
+    await next();
+    await next();
+    const mode = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    await mode('YAML');
+    const yaml = screen.getByLabelText<HTMLTextAreaElement>(tp.yaml.label);
+    const typed = parseYamlText(yaml.value) as TemplateInput;
+    fireEvent.change(yaml, { target: { value: yamlText({ ...typed, protocols: [] }) } });
+    await mode(en.admin.editor.modeSteps);
+    expect(stepStates().slice(0, 4)).toEqual(['done', 'reached', 'current', 'never']);
   });
 
   it('the last step sends back to the step whose field is wrong, wherever it was reached from', async () => {

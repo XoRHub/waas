@@ -407,6 +407,7 @@
       "progress": "Step {{step}} of {{total}}",
       "continue": "Continue",
       "back": "Back",
+      "accepted": "done",
       "search": "Search a template by name",
       "count_one": "{{count}} template",
       "count_other": "{{count}} templates",

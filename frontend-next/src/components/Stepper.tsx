@@ -1,45 +1,63 @@
-/** Numbered steps: the ones already passed are buttons to go back to them.
- * Narrow screens only show the name of the current one. */
+import { useTranslation } from 'react-i18next';
+import { Icon } from '@/components/Icon';
+import type { Steps } from '@/hooks/useSteps';
+
+/** Numbered steps: the ones already reached are buttons to them, the accepted
+ * ones are ticked. Narrow screens only show the name of the current one. */
 export function Stepper<Id extends string>({
   steps,
-  current,
-  label,
-  onSelect,
+  nav,
   dense,
 }: {
   steps: { id: Id; label: string }[];
-  current: Id;
-  /** Accessible name of the list. */
-  label: string;
-  onSelect: (id: Id) => void;
+  nav: Steps<Id>;
   /** Many steps, or a page with a side nav: the other names only show on
    * wide screens, and narrow ones drop the lines between the numbers. */
   dense?: boolean;
 }) {
-  const position = steps.findIndex((s) => s.id === current);
+  const { t } = useTranslation();
   return (
-    <nav aria-label={label}>
+    <nav
+      aria-label={t('portal.create.progress', {
+        step: nav.position + 1,
+        total: nav.offered.length,
+      })}
+    >
       <ol className={`flex items-center gap-2.5 ${dense ? 'max-sm:gap-1.5' : ''}`}>
         {steps.map((step, i) => {
-          const active = i === position;
+          const active = step.id === nav.step;
+          const accepted = !active && nav.accepted.includes(step.id);
+          const reached = nav.reached.includes(step.id);
           const content = (
             <>
               <span
-                className={`flex size-6.5 shrink-0 items-center justify-center rounded-control border text-sm font-bold ${
-                  active ? 'border-ink bg-ink text-surface' : 'border-line-strong text-muted'
+                className={`flex size-6.5 shrink-0 items-center justify-center rounded-control border text-sm ${
+                  active
+                    ? 'border-ink bg-ink font-bold text-surface'
+                    : accepted
+                      ? 'border-tint bg-tint text-on-tint'
+                      : `border-line-strong font-semibold ${reached ? 'text-ink' : 'text-muted'}`
                 }`}
               >
-                {i + 1}
+                {accepted ? <Icon name="check" className="size-4" strokeWidth={2.4} /> : i + 1}
               </span>
               <span
                 className={`text-[15px] ${
                   active
                     ? 'font-bold text-ink'
-                    : `font-semibold text-muted ${dense ? 'max-xl:sr-only' : 'max-md:sr-only'}`
+                    : `font-semibold ${accepted ? 'text-ink' : 'text-muted'} ${
+                        dense ? 'max-xl:sr-only' : 'max-md:sr-only'
+                      }`
                 }`}
               >
                 {step.label}
               </span>
+              {accepted && (
+                <>
+                  {/* A real space: the accessible name reads "Label done". */}{' '}
+                  <span className="sr-only">{t('portal.create.accepted')}</span>
+                </>
+              )}
             </>
           );
           return (
@@ -50,11 +68,13 @@ export function Stepper<Id extends string>({
                   className={`h-px min-w-2 flex-1 bg-line-strong ${dense ? 'max-sm:hidden' : ''}`}
                 />
               )}
-              {i < position ? (
+              {reached && !active ? (
                 <button
                   type="button"
-                  onClick={() => onSelect(step.id)}
-                  className="focus-ring relative flex items-center gap-2 rounded-control hover:underline"
+                  // As Continue then is: a later step goes through it.
+                  disabled={nav.locked && i > nav.position}
+                  onClick={() => nav.open(step.id)}
+                  className="focus-ring relative flex items-center gap-2 rounded-control enabled:hover:underline"
                 >
                   {content}
                 </button>

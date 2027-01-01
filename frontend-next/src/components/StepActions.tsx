@@ -1,53 +1,50 @@
 import { useTranslation } from 'react-i18next';
 import { CancelButton, ignoreDoubleClick } from '@/components/DialogActions';
+import type { Steps } from '@/hooks/useSteps';
 
 /** The footer of a stepped form: where one stands, Cancel, Back, and the
  * button that submits the step. */
-export function StepActions({
-  position,
-  total,
+export function StepActions<Id extends string>({
+  nav,
   error,
   onCancel,
-  onBack,
-  label,
   disabled,
 }: {
-  /** Of the current step, from 0. */
-  position: number;
-  total: number;
+  nav: Steps<Id>;
+  /** Of the creation: said on the last step. */
   error?: string | null;
   onCancel: () => void;
-  /** Absent on the first step. */
-  onBack?: () => void;
-  /** Of the submit button: the last step names what it creates. */
-  label: string;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
   return (
     <>
       <p className="mr-auto text-sm text-muted max-sm:sr-only">
-        {t('portal.create.progress', { step: position + 1, total })}
+        {t('portal.create.progress', { step: nav.position + 1, total: nav.offered.length })}
       </p>
-      {error && (
+      {nav.last && error && (
         <p role="alert" className="order-first w-full text-sm text-danger">
           {error}
         </p>
       )}
       <CancelButton onClick={onCancel} />
-      {onBack && (
-        <button type="button" onClick={onBack} className="btn-outline px-4 py-2">
+      {nav.position > 0 && (
+        <button
+          type="button"
+          onClick={() => nav.open(nav.offered[nav.position - 1])}
+          className="btn-outline px-4 py-2"
+        >
           {t('portal.create.back')}
         </button>
       )}
       <button
         type="submit"
-        disabled={disabled}
+        disabled={nav.locked || disabled}
         // The last label takes the place of Continue: a double click must not reach it.
         onClick={ignoreDoubleClick}
         className="btn-primary px-4 py-2"
       >
-        {label}
+        {t(nav.last ? 'app.create' : 'portal.create.continue')}
       </button>
     </>
   );

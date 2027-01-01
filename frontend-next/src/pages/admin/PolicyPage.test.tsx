@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { parse as parseYamlText } from 'yaml';
 import { leftTo, poll, renderPage, tabName } from '@/test/page';
 import { signIn } from '@/test/render';
+import { keepsItsSteps } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
 import { useToastStore } from '@/stores/toastStore';
@@ -559,6 +560,17 @@ describe('a new policy', () => {
     expect(useToastStore.getState().toast).toMatchObject({
       message: en.toast.policyCreated,
       tone: 'success',
+    });
+  });
+
+  it('keeps its steps accepted on the way back, each holding what it needs', async () => {
+    await through('interns');
+    type(pp.maxWorkspaces, '4');
+    await keepsItsSteps({
+      names: Object.values(pp.steps),
+      spoil: () => type(pp.maxWorkspaces, '-1'),
+      mend: () => type(pp.maxWorkspaces, '5'),
+      kept: () => expect(field(pp.maxWorkspaces)).toHaveValue(4),
     });
   });
 

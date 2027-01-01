@@ -2,8 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { address, browserBack, portalTab, renderPage } from '@/test/page';
+import { address, browserBack, browserForward, portalTab, renderPage } from '@/test/page';
 import { signIn } from '@/test/render';
+import { keepsItsSteps, noStepButton, stepButton, stepStates } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { servedProtocol } from '@/test/protocolMeta';
 import { t } from 'i18next';
@@ -459,7 +460,7 @@ describe('NewWorkspacePage', () => {
       await goTo('Files');
       await pick(/home-old/);
 
-      await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
+      await userEvent.click(stepButton('Desktop'));
       await pick(/KDE Desktop/);
       await waitFor(() => expect(screen.queryByText('waas-marc')).toBeNull());
       if (kde) expect(screen.getByText(kde)).toBeInTheDocument();
@@ -533,7 +534,7 @@ describe('NewWorkspacePage', () => {
     // A new name asks again: the previous answer does not count, not even
     // when the browser goes straight back to Check.
     await goTo('Check');
-    await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
+    await userEvent.click(stepButton('Desktop'));
     await userEvent.type(screen.getByLabelText(/Display name/), 'x');
     expect(action()).toBeDisabled();
     await browserBack();
@@ -661,7 +662,7 @@ describe('NewWorkspacePage', () => {
     await pick(/XFCE Desktop/);
     // 'resources' only: a Size step, and no options.
     await goTo('Check');
-    expect(screen.getByRole('button', { name: /^\d ?Size$/ })).toBeInTheDocument();
+    expect(stepButton('Size')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Metadata' })).toBeNull();
 
     apiMock.route('/api/v1/workspace-templates', [
@@ -679,7 +680,7 @@ describe('NewWorkspacePage', () => {
 
     // metadata only: no Size step, and Metadata is the single override entry.
     await goTo('Options');
-    expect(screen.queryByRole('button', { name: /^\d ?Size$/ })).toBeNull();
+    noStepButton('Size');
     await userEvent.click(screen.getByRole('button', { name: 'Metadata' }));
     await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
     await userEvent.type(screen.getByPlaceholderText('key'), 'team');
@@ -717,7 +718,7 @@ describe('NewWorkspacePage', () => {
       await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
       await userEvent.type(screen.getByPlaceholderText('key'), 'team');
 
-      await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
+      await userEvent.click(stepButton('Desktop'));
       await pick(/KDE Desktop/);
       await goTo('Options');
       expect(screen.queryByDisplayValue('team')).toBeNull();
@@ -970,7 +971,7 @@ describe('steps and address', () => {
   it('gives each step its focus, and goes back through them with the browser', async () => {
     openPage();
     const title = (name: string) => screen.getByRole('heading', { level: 2, name });
-    expect(title('Which desktop do you want?')).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 1, name: 'New workspace' })).toHaveFocus();
     await pick(/XFCE Desktop/);
     await goTo('Size');
     expect(title('How much power do you need?')).toHaveFocus();
@@ -1027,7 +1028,7 @@ describe('steps and address', () => {
     openPage();
     await pick(/XFCE Desktop/);
     await goTo('Size');
-    await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
+    await userEvent.click(stepButton('Desktop'));
     await pick(/KDE Plasma/);
     await browserBack();
     await waitFor(() => expect(address()).toBe('/workspaces/new?template=kde&step=size'));
@@ -1127,7 +1128,10 @@ describe('steps and address', () => {
     expect(portalTab()).toBe('volumes');
   });
 
-  it('comes back to an invalid field of another step', async () => {
+  // One delegated `depth` setting, capped at 32: a field of Options to spoil.
+  const depth = () => screen.getByRole('spinbutton');
+  const typeDepth = (value: string) => fireEvent.change(depth(), { target: { value } });
+  const withDepth = async (run: () => Promise<void>) => {
     apiMock.route('/api/v1/workspace-templates', [
       template('xfce', 'XFCE Desktop', {
         allowedOverrides: ['protocolParams'],
@@ -1145,15 +1149,60 @@ describe('steps and address', () => {
       openPage();
       await pick(/XFCE Desktop/);
       await goTo('Options');
-      await userEvent.type(screen.getByRole('spinbutton'), '99');
-      await userEvent.click(screen.getByRole('button', { name: /^\d ?Desktop$/ }));
-      await waitFor(() => expect(step()).toBe('Desktop'));
-      await userEvent.click(action());
-      await waitFor(() => expect(step()).toBe('Options'));
-      expect(screen.getByRole('spinbutton')).toBeVisible();
+      typeDepth('16');
+      await goTo('Check');
+      await run();
     } finally {
       apiMock.route('/api/v1/meta/protocols', meta.data);
     }
+  };
+
+  it('keeps its steps accepted on the way back, each holding what it needs', () =>
+    withDepth(() =>
+      keepsItsSteps({
+        names: ['Desktop', 'Options', 'Check'],
+        spoil: () => typeDepth('99'),
+        mend: () => typeDepth('24'),
+        kept: () => expect(depth()).toHaveValue(16),
+      }),
+    ));
+
+  it('does not create over a field spoiled before a browser Forward to Check', () =>
+    withDepth(async () => {
+      await browserBack();
+      await waitFor(() => expect(step()).toBe('Options'));
+      typeDepth('99');
+      await browserForward();
+      await waitFor(() => expect(step()).toBe('Check'));
+      await userEvent.click(action());
+      await waitFor(() => expect(step()).toBe('Options'));
+      expect(depth()).toBeVisible();
+      expect(apiMock.api.post).not.toHaveBeenCalled();
+    }));
+
+  it('accepts the steps anew once the template changes, one that appears not reached', async () => {
+    apiMock.route('/api/v1/workspace-templates', [
+      template('xfce', 'XFCE Desktop', { homeVolume: { enabled: false } }),
+      template('kde', 'KDE Plasma'),
+    ]);
+    apiMock.route('/api/v1/volumes', [oldDesk]);
+    openPage();
+    await pick(/XFCE Desktop/);
+    expect(stepStates()).toEqual(['current', 'never', 'never', 'never']);
+    await goTo('Check');
+    await userEvent.click(stepButton('Desktop'));
+    await waitFor(() => expect(stepStates()).toEqual(['current', 'done', 'done', 'reached']));
+
+    await pick(/KDE Plasma/);
+    await waitFor(() =>
+      expect(stepStates()).toEqual(['current', 'never', 'reached', 'reached', 'reached']),
+    );
+    await waitFor(() => expect(stepButton('Check')).toBeEnabled());
+    await userEvent.click(stepButton('Check'));
+    // Files is before it: it opens, and says it was not gone through.
+    await waitFor(() =>
+      expect(stepStates()).toEqual(['done', 'reached', 'reached', 'reached', 'current']),
+    );
   });
 
   it('shows live what is left of the quota', async () => {

@@ -21,7 +21,7 @@ import {
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { ScheduleEditor } from '@/components/ScheduleEditor';
 import { StepActions } from '@/components/StepActions';
-import { Stepper } from '@/components/Stepper';
+import { StepPanels } from '@/components/StepPanels';
 import { TabbedPanels, type PanelTab } from '@/components/TabbedPanels';
 import {
   useCatalog,
@@ -37,7 +37,7 @@ import {
 } from '@/hooks/useApi';
 import { useEvents } from '@/hooks/useEvents';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
-import { useStepParam, useStepTitle } from '@/hooks/useSteps';
+import { useSteps } from '@/hooks/useSteps';
 import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
@@ -150,7 +150,6 @@ export function NewWorkspacePage() {
   const templateRef = choice.template;
   const [volumeNamespace, volumeName] = choice.volume.split('/');
   const chosenVolume = volumeName ? { namespace: volumeNamespace, name: volumeName } : undefined;
-  const [requested, goTo] = useStepParam(STEPS);
 
   const [displayName, setDisplayName] = useState('');
   const [drafts, setDrafts] = useState(() => emptyDraft(templateRef));
@@ -603,44 +602,29 @@ export function NewWorkspacePage() {
     check: true,
   };
   const steps = STEPS.filter((s) => !template || offered[s]);
-  const waiting = loading && requested !== 'desktop';
-  const step: Step = !template
-    ? 'desktop'
-    : STEPS.slice(STEPS.indexOf(requested)).find((s) => offered[s])!;
-  const position = steps.indexOf(step);
+  const nav = useSteps({
+    steps: STEPS,
+    offered: steps,
+    loading,
+    unset: !template,
+    locked:
+      loading ||
+      !template ||
+      noPolicy ||
+      noWorkspaceLeft ||
+      // Still the previous namespace: its volumes decide whether Files comes next.
+      nsPreview.isPlaceholderData,
+  });
 
-  const title = useStepTitle(step, waiting);
-
+  const refused = create.isPending || volumeUnchecked || over.length > 0;
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (blocked) return;
-    if (step !== 'check') goTo(steps[position + 1]);
+    if (nav.locked) return;
+    if (!nav.last) nav.open(steps[nav.position + 1]);
+    else if (refused || nav.held()) return;
     else if (runningLimitReached) setSlotDialogOpen(true);
     else submitCreate(false);
   };
-  const blocked =
-    loading ||
-    !template ||
-    noPolicy ||
-    noWorkspaceLeft ||
-    // Still the previous namespace: its volumes decide whether Files comes next.
-    (step === 'desktop' && nsPreview.isPlaceholderData) ||
-    (step === 'check' && (create.isPending || volumeUnchecked || over.length > 0));
-
-  // The steps stay mounted, to keep what the editors hold. A field left
-  // invalid in a hidden one blocks the form: show it.
-  const onInvalidCapture = (event: FormEvent) => {
-    const owner = (event.target as HTMLElement).closest<HTMLElement>('[data-step]');
-    if (!owner?.hidden) return;
-    owner.hidden = false;
-    goTo(owner.dataset.step as Step);
-  };
-  const section = (id: Step, content: ReactNode) =>
-    steps.includes(id) && (
-      <div data-step={id} hidden={waiting || id !== step}>
-        {content}
-      </div>
-    );
 
   const desktopContent = (
     <div className="space-y-5">
@@ -661,7 +645,10 @@ export function NewWorkspacePage() {
           templates={creatable}
           catalog={catalog.data?.data}
           value={template}
-          onChange={(template) => setChoice((prev) => ({ ...prev, template }))}
+          onChange={(template) => {
+            setChoice((prev) => ({ ...prev, template }));
+            nav.forgetOthers();
+          }}
         />
       )}
       <label className="block max-w-md">
@@ -754,7 +741,7 @@ export function NewWorkspacePage() {
   // A step that is not offered has nothing to change: no way back to it.
   const group = (id: Step, rows: ReviewGroup['rows']): ReviewGroup => ({
     title: t(`portal.create.steps.${id}`),
-    onEdit: offered[id] ? () => goTo(id) : undefined,
+    onEdit: offered[id] ? () => nav.open(id) : undefined,
     rows,
   });
   const review: ReviewGroup[] = template
@@ -840,6 +827,15 @@ export function NewWorkspacePage() {
     </div>
   );
 
+  const stepContent: Record<Step, ReactNode> = {
+    desktop: desktopContent,
+    files: filesContent,
+    size: sizeContent,
+    // Keyed: the editors hold drafts of their own.
+    options: <TabbedPanels key={templateRef} tabs={sections} />,
+    check: checkContent,
+  };
+
   // The connection counts when there is something to choose about it.
   const rights = RIGHT_GROUPS.flatMap(([label, fields]) =>
     (label === 'portal.settingsTabConnection' ? connectionChoice : fields.some(canOverride))
@@ -853,81 +849,65 @@ export function NewWorkspacePage() {
         tab="workspaces"
         title={t('portal.newWorkspace')}
         onSubmit={onSubmit}
-        onInvalidCapture={onInvalidCapture}
+        // The steps check their own fields.
+        noValidate
         footer={
           <StepActions
-            position={position}
-            total={steps.length}
-            error={step === 'check' ? create.error?.message : undefined}
+            nav={nav}
+            error={create.error?.message}
             // Opened with a volume to reuse: from the volumes.
             onCancel={() => toPortal(opened.volume ? 'volumes' : undefined)}
-            onBack={position > 0 ? () => goTo(steps[position - 1]) : undefined}
-            label={step === 'check' ? t('app.create') : t('portal.create.continue')}
-            disabled={blocked}
+            disabled={nav.last && refused}
           />
         }
       >
-        <div className="border-b border-line pb-5">
-          <Stepper
-            steps={steps.map((id) => ({ id, label: t(`portal.create.steps.${id}`) }))}
-            current={step}
-            label={t('portal.create.progress', { step: position + 1, total: steps.length })}
-            onSelect={goTo}
-          />
-        </div>
-
-        {waiting && (
-          <p role="status" className="py-8 text-sm text-muted">
-            {t('app.loading')}
-          </p>
-        )}
-        <div
-          hidden={waiting}
-          className="grid gap-x-9 gap-y-8 py-5 lg:grid-cols-[minmax(0,1fr)_236px]"
-        >
-          <div className="min-w-0">
-            <h2 ref={title} tabIndex={-1} className="text-lg font-bold text-ink outline-none">
-              {t(`portal.create.title.${step}`)}
-            </h2>
-            <p className="mb-5 text-[15px] text-muted">{t(`portal.create.intro.${step}`)}</p>
-            <div role="status" className="space-y-2 not-empty:mb-5">
-              {/* Never a silent new home for someone who picked a volume to reuse. */}
-              {[
-                ...refusals,
-                ...(chosenVolume && template && !loading && !homeVolume
-                  ? [t('volumes.reuseRefused', { name: chosenVolume.name })]
-                  : []),
-              ].map((text) => (
-                <p key={text} className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg">
-                  {text}
-                </p>
-              ))}
-            </div>
-            {section('desktop', desktopContent)}
-            {template && (
+        <div className="pb-5">
+          <StepPanels
+            steps={steps.map((id) => ({
+              id,
+              label: t(`portal.create.steps.${id}`),
+              title: t(`portal.create.title.${id}`),
+              intro: t(`portal.create.intro.${id}`),
+              content: (template || id === 'desktop') && stepContent[id],
+            }))}
+            nav={nav}
+            notice={
+              <div role="status" className="space-y-2 not-empty:mb-5">
+                {/* Never a silent new home for someone who picked a volume to reuse. */}
+                {[
+                  ...refusals,
+                  ...(chosenVolume && template && !loading && !homeVolume
+                    ? [t('volumes.reuseRefused', { name: chosenVolume.name })]
+                    : []),
+                ].map((text) => (
+                  <p
+                    key={text}
+                    className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg"
+                  >
+                    {text}
+                  </p>
+                ))}
+              </div>
+            }
+            asideFrom="lg"
+            aside={
+              // A fragment, even empty: its column is there before a template is
+              // chosen, and the steps beside it are not mounted anew.
               <>
-                {section('files', filesContent)}
-                {section('size', sizeContent)}
-                {section(
-                  'options',
-                  // Keyed: the editors hold drafts of their own.
-                  <TabbedPanels key={templateRef} tabs={sections} />,
+                {template && (
+                  <SidePanel
+                    template={template}
+                    icon={templateIcon(template, catalog.data?.data)}
+                    name={displayName || template.displayName}
+                    size={sizeText}
+                    protocol={effectiveProtocol}
+                    rights={rights}
+                    isAdmin={isAdmin}
+                  />
                 )}
-                {section('check', checkContent)}
               </>
-            )}
-          </div>
-          {template && (
-            <SidePanel
-              template={template}
-              icon={templateIcon(template, catalog.data?.data)}
-              name={displayName || template.displayName}
-              size={sizeText}
-              protocol={effectiveProtocol}
-              rights={rights}
-              isAdmin={isAdmin}
-            />
-          )}
+            }
+          />
         </div>
       </FormPage>
       {guard.dialog}

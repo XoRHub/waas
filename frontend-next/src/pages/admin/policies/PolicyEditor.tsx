@@ -109,7 +109,7 @@ export function PolicyEditor({
     leaveTitle: tp('leaveTitle'),
     onClose,
   });
-  const { shown } = editor;
+  const { nav, shown } = editor;
 
   const blocks = { input, onPatch: set };
   const content = {
@@ -160,7 +160,7 @@ export function PolicyEditor({
   const review = STEPS.flatMap((id): ReviewGroup[] =>
     id === 'check'
       ? []
-      : [{ title: tp(`steps.${id}`), onEdit: () => editor.goTo(id), rows: rows[id] }],
+      : [{ title: tp(`steps.${id}`), onEdit: () => nav.open(id), rows: rows[id] }],
   );
 
   // What the admin may not have meant, never a gate. Of the YAML too.
@@ -236,8 +236,7 @@ export function PolicyEditor({
                 content[id]
               ),
           }))}
-          current={editor.step}
-          onSelect={editor.goTo}
+          nav={nav}
           aside={aside}
         />
       ) : (

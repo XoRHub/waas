@@ -407,6 +407,7 @@
       "progress": "Étape {{step}} sur {{total}}",
       "continue": "Continuer",
       "back": "Précédent",
+      "accepted": "validée",
       "search": "Chercher un modèle par nom",
       "count_one": "{{count}} modèle",
       "count_other": "{{count}} modèles",

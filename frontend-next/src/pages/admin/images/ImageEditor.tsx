@@ -87,12 +87,11 @@ export function ImageEditor({
     scaffold: 'workspaceimage',
     keysOf: blank,
     steps: STEPS,
-    holds: (id) => {
-      if (!noProtocol || (id && id !== 'description')) return false;
+    blocks: (id) => id === 'description' && noProtocol,
+    onBlocked: () => {
       setProtocolMissing(true);
       // Shown where it can be fixed: the tab may be another one.
-      if (!id) setSection('image');
-      return true;
+      setSection('image');
     },
     save: useUpsertImage(isNew),
     taken,
@@ -101,7 +100,7 @@ export function ImageEditor({
     leaveTitle: tp('leaveTitle'),
     onClose,
   });
-  const { step, shown } = editor;
+  const { nav, shown } = editor;
   const sourceUnsaved =
     said(clean({ ...initial, registry: input.registry, catalog: input.catalog })) !==
     said(clean(initial));
@@ -119,7 +118,7 @@ export function ImageEditor({
   const from = sent.catalog?.from;
   const group = (id: (typeof STEPS)[number], rows: ReviewGroup['rows']): ReviewGroup => ({
     title: tp(`steps.${id}`),
-    onEdit: () => editor.goTo(id),
+    onEdit: () => nav.open(id),
     rows,
   });
   const review = [
@@ -209,8 +208,7 @@ export function ImageEditor({
               check: <ReviewList groups={review} />,
             }[id],
           }))}
-          current={step}
-          onSelect={editor.goTo}
+          nav={nav}
         />
       ) : (
         <TabbedPanels

@@ -15,6 +15,7 @@ const Browser = () => {
       <span data-testid="path">{pathname + search}</span>
       <span data-testid="tab">{state?.tab}</span>
       <button onClick={() => navigate(-1)}>browser back</button>
+      <button onClick={() => navigate(1)}>browser forward</button>
       <button onClick={() => void queryClient.invalidateQueries()}>poll</button>
     </>
   );
@@ -42,6 +43,8 @@ export const address = () => screen.getByTestId('path').textContent;
 export const portalTab = () => screen.getByTestId('tab').textContent;
 export const browserBack = () =>
   userEvent.click(screen.getByRole('button', { name: 'browser back' }));
+export const browserForward = () =>
+  userEvent.click(screen.getByRole('button', { name: 'browser forward' }));
 /** Reads everything again, as an event of the server would. */
 export const poll = () => userEvent.click(screen.getByRole('button', { name: 'poll' }));
 export const leftTo = (path: string) => waitFor(() => expect(address()).toBe(path));

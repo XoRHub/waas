@@ -87,7 +87,7 @@ export function FormPanel({
    * nor sent, only left. FormLock says it for the panels under it. */
   locked?: boolean;
   children: ReactNode;
-} & Pick<ComponentProps<'form'>, 'onSubmit' | 'onInvalidCapture' | 'noValidate'>) {
+} & Pick<ComponentProps<'form'>, 'onSubmit' | 'noValidate'>) {
   const { t } = useTranslation();
   const lock = use(Lock);
   const inert = locked ?? lock?.locked ?? false;
