@@ -257,7 +257,7 @@ main :has(.fill-page:not([hidden] *)) {
   --slide: -1;
 }
 /* The page underneath is the new one already: a click goes to it. */
-:root:has([data-slide])::view-transition {
+::view-transition {
   pointer-events: none;
 }
 /* A toast stays above the page that slides. One at a time, so one name; one
