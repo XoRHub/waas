@@ -5,7 +5,8 @@ import type { ProtocolMeta, RemoteProtocol } from '@/types';
 import { isSftp, type CredentialKey } from './credentials';
 import type { Machine } from './MachineSection';
 
-export const SECTIONS = ['machine', 'credentials', 'files', 'settings'] as const;
+// Settings first: the RDP security set there says whether a login is required.
+export const SECTIONS = ['machine', 'settings', 'credentials', 'files'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** What a new machine is about to be, section by section. Of the credentials,

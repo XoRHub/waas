@@ -570,34 +570,45 @@ describe('RemoteMachinePage', () => {
       expect(step()).toBe('Machine');
       expect(port()).toHaveValue(null);
       await userEvent.type(port(), '22');
-      await goTo('Credentials');
+      await goTo('Settings');
       expect(stepStates()).toEqual(['done', 'current', 'never', 'never', 'never']);
     });
 
-    it('requires a login for RDP that may use NLA, whatever changes after that step', async () => {
-      const rdp = {
-        ...servedProtocol('rdp'),
-        params: [
-          {
-            name: 'security',
-            kind: 'enum',
-            enum: ['any', 'nla', 'tls', 'rdp'],
-            default: 'any',
-            tier: 'advanced',
-            category: 'security',
-          },
-        ],
+    const serveSecurity = () => {
+      const security = {
+        name: 'security',
+        kind: 'enum',
+        enum: ['any', 'nla', 'tls', 'rdp'],
+        default: 'any',
+        tier: 'advanced',
+        category: 'security',
       };
-      apiMock.route('/api/v1/meta/protocols', [servedProtocol('ssh'), rdp]);
+      apiMock.route('/api/v1/meta/protocols', [
+        servedProtocol('ssh'),
+        { ...servedProtocol('rdp'), params: [security] },
+      ]);
+    };
+    const security = () => screen.getByRole('combobox', { name: 'security' });
+    /** From the settings of the rdp tab. */
+    const useTls = async () => {
+      await userEvent.click(screen.getByRole('button', { name: en.protocolTabs.showAdvanced }));
+      await userEvent.selectOptions(security(), 'tls');
+    };
+    const addRdp = async () => {
+      await openAdder();
+      await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
+    };
+
+    it('requires a login for RDP that may use NLA, whatever changes after that step', async () => {
+      serveSecurity();
       await show();
       await identify();
       await goTo('Credentials');
       const username = () => screen.getByLabelText('Username');
       const password = () => screen.getByLabelText('Password');
       expect(username()).not.toBeRequired();
-      await userEvent.click(screen.getByRole('button', { name: 'Back' }));
-      await openAdder();
-      await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
+      await userEvent.click(stepButton('Machine'));
+      await addRdp();
       await goTo('Credentials');
       await submit();
       expect(step()).toBe('Credentials');
@@ -606,19 +617,34 @@ describe('RemoteMachinePage', () => {
       expect(step()).toBe('Credentials');
       expect(password()).toBeRequired();
       await userEvent.type(password(), 'pw');
-      await goTo('Settings');
-      const security = () => screen.getByRole('combobox', { name: 'security' });
-      await userEvent.click(screen.getByRole('button', { name: en.protocolTabs.showAdvanced }));
-      await userEvent.selectOptions(security(), 'tls');
-      await userEvent.click(stepButton('Credentials'));
-      await waitFor(() => expect(step()).toBe('Credentials'));
-      await userEvent.clear(password());
-      await goTo('Settings');
-      await userEvent.selectOptions(security(), 'nla');
       await goTo('Check');
+      await userEvent.click(stepButton('Settings'));
+      await useTls();
+      await userEvent.click(stepButton('Credentials'));
+      await userEvent.clear(password());
+      await goTo('Check');
+      await userEvent.click(stepButton('Settings'));
+      await userEvent.selectOptions(security(), 'nla');
+      await userEvent.click(stepButton('Check'));
       await submit();
       await waitFor(() => expect(step()).toBe('Credentials'));
       expect(apiMock.api.post).not.toHaveBeenCalled();
+    });
+
+    it('creates an RDP machine set to tls without a login', async () => {
+      serveSecurity();
+      await show();
+      await identify();
+      await addRdp();
+      await goTo('Settings');
+      await useTls();
+      await create();
+      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+      const [, input] = apiMock.api.post.mock.calls[0] as unknown as [string, RemoteWorkspaceInput];
+      expect(input.protocols).toContainEqual(
+        expect.objectContaining({ name: 'rdp', params: { security: 'tls' } }),
+      );
+      expect(input.credentials).toBeUndefined();
     });
 
     it('starts over after a reload, which keeps nothing typed', async () => {

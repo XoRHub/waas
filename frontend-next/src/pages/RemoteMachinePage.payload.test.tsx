@@ -49,6 +49,8 @@ it('creates a machine with all it can hold', async () => {
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Port' }), { target: { value: '5901' } });
   await userEvent.click(screen.getByRole('radio', { name: 'default' }));
   await next();
+  await userEvent.type(screen.getByRole('textbox', { name: 'encodings' }), 'tight');
+  await next();
   type('Username', 'root');
   type('Password', 'pw');
   type('SSH private key', 'KEY');
@@ -60,8 +62,6 @@ it('creates a machine with all it can hold', async () => {
   type('SFTP username', 'ops');
   type('SFTP private key', 'SFTPKEY');
   type('SFTP key passphrase', 'sphrase');
-  await next();
-  await userEvent.type(screen.getByRole('textbox', { name: 'encodings' }), 'tight');
   await next();
   await click('Create');
 
