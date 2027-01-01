@@ -213,6 +213,7 @@ export function useRuntimeSettings(workspace: Workspace): {
     },
     hint: t('portal.runtime.hint'),
     resources: resourcesContent,
+    templateSchedule: template?.schedule,
   });
   const markSaved = (sent: UpdateOverridesInput) =>
     setOpened((prev) => ({

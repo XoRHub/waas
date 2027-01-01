@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { DialogActions } from '@/components/DialogActions';
 import { FormFooter, FormPage, FormStatus } from '@/components/FormPage';
 import { AppIcon } from '@/components/ImageOptionCard';
-import { sectionedParams } from '@/components/ParamField';
 import { delegatedSettings } from '@/components/ProtocolTabs';
 import { RightsPanel } from '@/components/RightsPanel';
 import { TabbedPanels } from '@/components/TabbedPanels';
@@ -26,9 +25,10 @@ import { useRuntimeSettings } from '@/hooks/useRuntimeSettings';
 import { useWorkspaceTarget } from '@/hooks/useWorkspaceTarget';
 import { effectivePhase } from '@/lib/lifecycle';
 import { sameOverride } from '@/lib/overrides';
-import { allowedParams } from '@/lib/userParams';
+import { profileEntry } from '@/lib/sessionParams';
+import { allowedParamsByProtocol } from '@/lib/userParams';
 import { hasNativeConfig } from '@/lib/viewers/registry';
-import { ConnectionSection } from '@/sections/ConnectionSection';
+import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
 import { useAuthStore } from '@/stores/authStore';
 import { toastSuccess } from '@/stores/toastStore';
 import type { Workspace } from '@/types';
@@ -170,18 +170,12 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
 
   const paramsAllowList = (p: (typeof protocols)[number]) =>
     isAdmin ? undefined : (p.resolvedUserParams ?? []);
-  // The params as a save would file them.
-  const cleanParams = (byProto: Record<string, Record<string, string>>) => {
-    const cleanedByProto: Record<string, Record<string, string>> = {};
-    for (const [proto, params] of Object.entries(byProto)) {
-      const allowList = isAdmin
-        ? undefined
-        : protocols.find((p) => p.name === proto)?.resolvedUserParams;
-      const cleaned = allowedParams(params, allowList);
-      if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
-    }
-    return cleanedByProto;
-  };
+  // The params as a save would file them. An absent list is unknown, not
+  // "nothing": purge nothing then.
+  const cleanParams = (byProto: Record<string, Record<string, string>>) =>
+    allowedParamsByProtocol(byProto, (name) =>
+      isAdmin ? undefined : protocols.find((p) => p.name === name)?.resolvedUserParams,
+    );
 
   const profileChanged =
     chosen !== openedChosen || !sameOverride(cleanParams(paramsByProto), cleanParams(openedParams));
@@ -230,18 +224,10 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
   const onError = () => (sent.current = false);
 
   const saveProfile = () => {
-    const cleanedByProto = cleanParams(paramsByProto);
-    const chosenParams = cleanedByProto[chosen];
+    const entry = profileEntry(chosen, defaultProtocol, cleanParams(paramsByProto));
     const settings = { ...user?.preferences?.workspaceSettings };
-    if (chosen === defaultProtocol && Object.keys(cleanedByProto).length === 0) {
-      delete settings[workspace.id];
-    } else {
-      settings[workspace.id] = {
-        protocol: chosen !== defaultProtocol ? chosen : undefined,
-        params: chosenParams,
-        paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
-      };
-    }
+    if (entry) settings[workspace.id] = entry;
+    else delete settings[workspace.id];
     updateProfile.mutate(
       { preferences: { ...user?.preferences, workspaceSettings: settings } },
       { onSuccess: () => done(savedWord), onError },
@@ -287,11 +273,12 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
   const profileError = updateProfile.error?.message;
   const saving = updateOverrides.isPending || updateProfile.isPending;
 
-  // Something to choose about the connection, not only to read.
-  const connectionChoice =
-    names.length > 1 ||
-    settingNames.length > 0 ||
-    protocols.some((p) => sectionedParams(meta.data?.data, p.name, paramsAllowList(p)).length > 0);
+  const connectionChoice = hasConnectionChoice(
+    protocols,
+    meta.data?.data,
+    () => settable,
+    paramsAllowList,
+  );
   const rights = [
     ...(connectionChoice ? [t('portal.settingsTabConnection')] : []),
     ...runtime.tabs.filter((tab) => !tab.locked).map((tab) => tab.label),

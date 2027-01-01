@@ -1,6 +1,12 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProtocolParamsForm, ProtocolTabs, UserSettingsForm } from '@/components/ProtocolTabs';
+import { sectionedParams } from '@/components/ParamField';
+import {
+  ProtocolParamsForm,
+  ProtocolTabs,
+  UserSettingsForm,
+  delegatedSettings,
+} from '@/components/ProtocolTabs';
 import { hasNativeConfig } from '@/lib/viewers/registry';
 import type { ProtocolMeta } from '@/types';
 
@@ -12,6 +18,20 @@ interface ConnectionProtocol {
   params?: Record<string, string>;
   exposeAudioPort?: boolean;
 }
+
+/** Something to choose about the connection, not only to read. */
+export const hasConnectionChoice = <P extends ConnectionProtocol>(
+  protocols: P[],
+  meta: ProtocolMeta[] | undefined,
+  settingsAllowList: (protocol: P) => string[] | undefined,
+  paramsAllowList: (protocol: P) => string[] | undefined,
+) =>
+  protocols.length > 1 ||
+  protocols.some(
+    (p) =>
+      delegatedSettings(meta, p.name, settingsAllowList(p)).length > 0 ||
+      sectionedParams(meta, p.name, paramsAllowList(p)).length > 0,
+  );
 
 /**
  * How a workspace is reached, the same at creation and in the settings: the

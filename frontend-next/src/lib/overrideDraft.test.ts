@@ -40,6 +40,18 @@ describe('a toleration row', () => {
     const rows = [{ key: 'gpu', operator: 'Equal' }, { operator: 'Exists' }];
     expect(sent(rows)).toEqual(rows);
   });
+
+  it('loses its value once it tolerates any: Kubernetes refuses both', () => {
+    expect(
+      sent([
+        { key: 'gpu', operator: 'Exists', value: 'a100' },
+        { key: 'gpu', value: 'a100' },
+      ]),
+    ).toEqual([
+      { key: 'gpu', operator: 'Exists' },
+      { key: 'gpu', value: 'a100' },
+    ]);
+  });
 });
 
 describe('setOverrides', () => {

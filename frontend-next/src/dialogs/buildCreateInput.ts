@@ -2,7 +2,7 @@ import { delegatedSettings } from '@/components/ProtocolTabs';
 import type { useCreateWorkspace } from '@/hooks/useApi';
 import { overrideValues, setOverrides, type OverrideDraft } from '@/lib/overrideDraft';
 import { formatCpu, formatMemory } from '@/lib/quantity';
-import { allowedParams } from '@/lib/userParams';
+import { allowedParamsByProtocol } from '@/lib/userParams';
 import type { ProtocolMeta, WorkspaceTemplate } from '@/types';
 
 type CreateInput = Parameters<ReturnType<typeof useCreateWorkspace>['mutate']>[0];
@@ -48,21 +48,19 @@ export function buildCreateInput({
   paramsAllowList: (protocol: Protocol | undefined) => string[] | undefined;
   settingsAllowList: (protocol: Protocol) => string[] | undefined;
 }) {
-  // Filed in the profile whatever the rights: a connect may pick any
-  // protocol of the template. The workspace's own default takes the right.
-  const chosenProtocol = effectiveProtocol !== defaultProtocol ? effectiveProtocol : undefined;
-  const cleanedByProto: Record<string, Record<string, string>> = {};
-  for (const [proto, draft] of Object.entries(protoParamsByProto)) {
-    const cleaned = allowedParams(draft, paramsAllowList(protocols.find((p) => p.name === proto)));
-    if (Object.keys(cleaned).length > 0) cleanedByProto[proto] = cleaned;
-  }
+  const cleanedByProto = allowedParamsByProtocol(protoParamsByProto, (name) =>
+    paramsAllowList(protocols.find((p) => p.name === name)),
+  );
   // Unset = not sent: the template's value applies.
   const settings = protocols
     .flatMap((p) => delegatedSettings(meta, p.name, settingsAllowList(p)))
     .flatMap((s) => (settingsDraft[s.name] ? [[s.name, settingsDraft[s.name]]] : []));
   const protocolSettings = settings.length > 0 ? Object.fromEntries(settings) : undefined;
   const overrides = {
-    protocol: canOverride('protocol') ? chosenProtocol : undefined,
+    protocol:
+      canOverride('protocol') && effectiveProtocol !== defaultProtocol
+        ? effectiveProtocol
+        : undefined,
     ...setOverrides(overrideValues(draft, canOverride)),
     protocolSettings,
   };
@@ -80,5 +78,5 @@ export function buildCreateInput({
     homeVolumeName: homeVolumeName || undefined,
     paused: paused || undefined,
   };
-  return { input, chosenProtocol, cleanedByProto };
+  return { input, cleanedByProto };
 }

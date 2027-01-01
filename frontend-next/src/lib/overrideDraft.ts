@@ -53,7 +53,10 @@ export function overrideValues(draft: OverrideDraft, can: (field: string) => boo
   if (can('tolerations')) {
     // A row without a key is not a toleration yet, unless it tolerates
     // every taint: Kubernetes refuses it, and the desktop with it.
-    values.tolerations = draft.tolerations.filter((tol) => tol.key || tol.operator === 'Exists');
+    // It refuses a value beside Exists just the same.
+    values.tolerations = draft.tolerations
+      .filter((tol) => tol.key || tol.operator === 'Exists')
+      .map((tol) => (tol.operator === 'Exists' ? { ...tol, value: undefined } : tol));
   }
   if (can('metadata')) {
     values.labels = draft.labels;

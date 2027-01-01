@@ -97,6 +97,17 @@ const env = async () => {
   await type(panel('env').getByRole('textbox', { name: 'NAME' }), 'A');
   await type(panel('env').getByRole('textbox', { name: 'value' }), '1');
 };
+const placement = () => panel('placement');
+const addSelector = async () => {
+  await userEvent.click(placement().getByRole('button', { name: '+ Add selector' }));
+  await type(placement().getByPlaceholderText('label'), 'zone');
+  await type(placement().getAllByPlaceholderText('value')[0], 'a');
+};
+const addToleration = async () => {
+  await userEvent.click(placement().getByRole('button', { name: '+ Add toleration' }));
+  await type(placement().getByPlaceholderText('taint key'), 'gpu');
+  await userEvent.selectOptions(placement().getByLabelText('Effect'), 'NoSchedule');
+};
 const everything = async () => {
   await type(screen.getByRole('textbox', { name: /Display name/ }), 'Box');
   await goTo('Size');
@@ -116,6 +127,9 @@ const everything = async () => {
   await userEvent.click(panel('metadata').getByRole('button', { name: '+ Add annotation' }));
   await type(panel('metadata').getAllByPlaceholderText('key')[1], 'note');
   await type(panel('metadata').getAllByPlaceholderText('value')[1], 'x');
+  await section('Node placement');
+  await addSelector();
+  await addToleration();
 };
 
 // As they go on the wire: what JSON leaves out is not sent.
@@ -148,6 +162,10 @@ const FULL = {
     annotations: { note: 'x' },
     protocolSettings: { [FPS]: '30' },
   },
+};
+const PLACEMENT = {
+  nodeSelector: { zone: 'a' },
+  tolerations: [{ key: 'gpu', operator: 'Equal', effect: 'NoSchedule' }],
 };
 const FULL_PROFILE = {
   preferences: {
@@ -186,7 +204,10 @@ describe('what a creation sends', () => {
   ])('everything entered, for %s', async (_who, tpl, q, user) => {
     await open(tpl, q, user);
     await everything();
-    expect(await sent()).toStrictEqual(FULL);
+    expect(await sent()).toStrictEqual({
+      ...FULL,
+      overrides: { ...FULL.overrides, ...PLACEMENT },
+    });
     expect(await profile()).toStrictEqual(FULL_PROFILE);
   });
 
@@ -212,6 +233,21 @@ describe('what a creation sends', () => {
       overrides: { env: [{ name: 'A', value: '1' }] },
     });
     expect(apiMock.api.patch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nodeSelector', addSelector, '+ Add toleration'],
+    ['tolerations', addToleration, '+ Add selector'],
+  ] as const)('only the half of the placement opened by %s', async (right, add, closed) => {
+    await open({ allowedOverrides: [right] }, {});
+    await goTo('Options');
+    await section('Node placement');
+    expect(placement().queryByRole('button', { name: closed })).toBeNull();
+    await add();
+    expect(await sent()).toStrictEqual({
+      templateRef: 'xfce',
+      overrides: { [right]: PLACEMENT[right] },
+    });
   });
 
   it('the settings and the params of a user with the params right alone', async () => {

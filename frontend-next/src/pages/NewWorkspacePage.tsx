@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { FormPage } from '@/components/FormPage';
-import { sectionedParams } from '@/components/ParamField';
-import { delegatedSettings } from '@/components/ProtocolTabs';
 import { ReviewList, type ReviewGroup } from '@/components/ReviewList';
 import { StepActions } from '@/components/StepActions';
 import { StepPanels } from '@/components/StepPanels';
@@ -29,13 +27,14 @@ import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaShares } from '@/sections/QuotaGauges';
-import { ConnectionSection } from '@/sections/ConnectionSection';
+import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
 import { overrideTabs } from '@/sections/overrideTabs';
 import { SizeSection } from '@/sections/SizeSection';
 import { useAuthStore } from '@/stores/authStore';
 import { confirmPause } from '@/lib/lifecycle';
 import { overrideDraft, type OverrideDraft } from '@/lib/overrideDraft';
 import { RIGHT_GROUPS, overrideRights, sameOverride } from '@/lib/overrides';
+import { profileEntry } from '@/lib/sessionParams';
 import { protocolLabel } from '@/lib/viewers/registry';
 import { creatableTemplates, templateIcon } from '@/lib/templates';
 import {
@@ -316,7 +315,7 @@ export function NewWorkspacePage() {
     }),
   ];
 
-  const { input, chosenProtocol, cleanedByProto } = buildCreateInput({
+  const { input, cleanedByProto } = buildCreateInput({
     templateRef,
     displayName,
     homeVolumeName: homeVolume,
@@ -357,14 +356,11 @@ export function NewWorkspacePage() {
         onSuccess: ({ data: workspace }) => {
           // Connection tuning lives in the profile (as the post-creation
           // settings page writes it); server re-validates
-          // at connect time.
-          if (Object.keys(cleanedByProto).length > 0 || chosenProtocol) {
-            const settings = { ...user?.preferences?.workspaceSettings };
-            settings[workspace.id] = {
-              protocol: chosenProtocol,
-              params: cleanedByProto[effectiveProtocol],
-              paramsByProtocol: Object.keys(cleanedByProto).length > 0 ? cleanedByProto : undefined,
-            };
+          // at connect time. Filed whatever the rights: a connect may pick
+          // any protocol of the template.
+          const entry = profileEntry(effectiveProtocol, defaultProtocol, cleanedByProto);
+          if (entry) {
+            const settings = { ...user?.preferences?.workspaceSettings, [workspace.id]: entry };
             updateProfile.mutate({
               preferences: { ...user?.preferences, workspaceSettings: settings },
             });
@@ -431,8 +427,8 @@ export function NewWorkspacePage() {
     />
   );
 
-  // Nothing is stored yet: a section is there by its right alone, never
-  // read-only.
+  // Nothing is stored yet: a section is there by its rights alone. One of
+  // the two of the placement leaves the other half read-only.
   const optionTabs = overrideTabs({
     t,
     draft,
@@ -455,12 +451,11 @@ export function NewWorkspacePage() {
     ...optionTabs,
   ];
 
-  // Something to choose about the connection, not only to read.
-  const connectionChoice = tplProtocols.some(
-    (p) =>
-      tplProtocols.length > 1 ||
-      delegatedSettings(meta.data?.data, p.name, settingsAllowList(p)).length > 0 ||
-      sectionedParams(meta.data?.data, p.name, paramsAllowList(p)).length > 0,
+  const connectionChoice = hasConnectionChoice(
+    tplProtocols,
+    meta.data?.data,
+    settingsAllowList,
+    paramsAllowList,
   );
 
   const offered: Record<Step, boolean> = {
