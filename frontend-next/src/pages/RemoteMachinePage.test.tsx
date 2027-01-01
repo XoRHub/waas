@@ -461,6 +461,8 @@ describe('RemoteMachinePage', () => {
         within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
       );
       await waitFor(() => expect(nameField()).toHaveValue('nas'));
+      // Rendered locked from cache until read again; jsdom ignores `inert`.
+      await waitFor(() => expect(nameField().closest('[inert]')).toBeNull());
       expect(screen.getByRole('textbox', { name: 'Host or IP' })).toHaveValue('10.0.0.7');
       expect(screen.getByLabelText('Password')).toHaveValue('');
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));

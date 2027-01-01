@@ -955,6 +955,10 @@ describe('WorkspaceSettingsPage — as a page', () => {
       within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
     );
     await screen.findByRole('heading', { level: 1, name: 'Settings of “Other box”' });
+    // Rendered locked from cache until read again; jsdom ignores `inert`.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save' }).closest('[inert]')).toBeNull(),
+    );
     expect(screen.getByRole('button', { name: /^vnc/ })).toHaveTextContent('●');
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     expect(screen.queryByDisplayValue(/http:/)).toBeNull();
