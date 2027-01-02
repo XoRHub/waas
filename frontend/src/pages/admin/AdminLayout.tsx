@@ -41,7 +41,7 @@ export function AdminLayout() {
               to={to}
               end={to === '/admin'}
               className={({ isActive }) =>
-                `focus-ring rounded-control px-3.5 py-2.5 ${
+                `focus-ring rounded-control px-3.5 py-2.5 text-menu ${
                   isActive ? 'bg-soft font-bold text-ink' : 'text-muted hover:bg-soft'
                 }`
               }

@@ -191,7 +191,7 @@ export function LoginPage() {
         {showLocal && (
           <form onSubmit={onSubmit} className="space-y-4">
             <label className="block">
-              <span className="text-sm font-semibold text-ink">{t('login.username')}</span>
+              <span className="text-label font-semibold text-ink">{t('login.username')}</span>
               <input
                 className="field mt-1"
                 value={username}
@@ -206,7 +206,7 @@ export function LoginPage() {
               />
             </label>
             <div>
-              <label htmlFor="login-password" className="text-sm font-semibold text-ink">
+              <label htmlFor="login-password" className="text-label font-semibold text-ink">
                 {t('login.password')}
               </label>
               <div className="relative mt-1">

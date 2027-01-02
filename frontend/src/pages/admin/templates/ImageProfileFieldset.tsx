@@ -49,10 +49,10 @@ export function ImageProfileFieldset({
   };
   const idInput = (key: 'uid' | 'gid', label: string) => (
     <label className="block">
-      <span className="text-xs text-muted">{label}</span>
+      <span className="text-label text-muted">{label}</span>
       <input
         type="number"
-        className="field-sm mt-0.5 font-mono"
+        className="field mt-0.5 font-mono"
         aria-describedby={idHintId}
         min={1}
         max={MAX_ID}
@@ -68,14 +68,12 @@ export function ImageProfileFieldset({
 
   return (
     <fieldset className="space-y-2 min-w-0">
-      <legend className="mb-2 text-[17px] font-bold text-ink">
-        {t('admin.templatesPage.imageProfile')}
-      </legend>
+      <legend className="block-title mb-2">{t('admin.templatesPage.imageProfile')}</legend>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
-          <span className="text-xs text-muted">{t('admin.templatesPage.imageProfileUser')}</span>
+          <span className="text-label text-muted">{t('admin.templatesPage.imageProfileUser')}</span>
           <input
-            className="field-sm mt-0.5 font-mono"
+            className="field mt-0.5 font-mono"
             pattern="[^\s:]{1,64}"
             maxLength={64}
             aria-describedby={withDefaultUser.length > 1 ? `${hintId} ${defaultsId}` : hintId}
@@ -87,11 +85,11 @@ export function ImageProfileFieldset({
         {showIds && idInput('uid', t('admin.templatesPage.imageProfileUid'))}
         {showIds && idInput('gid', t('admin.templatesPage.imageProfileGid'))}
       </div>
-      <p id={hintId} className="text-xs text-muted">
+      <p id={hintId} className="text-hint text-muted">
         {t('admin.templatesPage.imageProfileHint')}
       </p>
       {withDefaultUser.length > 1 && (
-        <p id={defaultsId} className="text-xs text-muted">
+        <p id={defaultsId} className="text-hint text-muted">
           {t('admin.templatesPage.imageProfileDefaultUsers', {
             list: withDefaultUser
               .map((p) =>
@@ -105,7 +103,7 @@ export function ImageProfileFieldset({
         </p>
       )}
       {showIds && (
-        <p id={idHintId} className="text-xs text-muted">
+        <p id={idHintId} className="text-hint text-muted">
           {t('admin.templatesPage.imageProfileIdHint')}
         </p>
       )}

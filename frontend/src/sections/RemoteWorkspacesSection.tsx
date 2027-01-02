@@ -43,7 +43,7 @@ export function RemoteWorkspacesSection({ onCreate }: { onCreate: () => void }) 
       {items.length === 0 ? (
         <div className="rounded-card border border-dashed border-line-strong bg-surface p-10 text-center">
           <p className="mb-4 text-muted">{t('remote.empty')}</p>
-          <button onClick={onCreate} className="btn-primary px-4 py-2">
+          <button onClick={onCreate} className="btn-primary px-4 py-2 text-action">
             {t('remote.add')}
           </button>
         </div>

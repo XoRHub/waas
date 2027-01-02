@@ -30,7 +30,7 @@ export function MachineSection({
         <input
           required
           maxLength={100}
-          className="field-sm max-w-sm"
+          className="field max-w-sm"
           value={machine.name}
           onChange={(e) => onChange({ name: e.target.value })}
         />
@@ -38,7 +38,7 @@ export function MachineSection({
       <Field label={t('remote.hostname')}>
         <input
           required
-          className="field-sm max-w-sm font-mono"
+          className="field max-w-sm font-mono"
           placeholder="203.0.113.10"
           value={machine.hostname}
           onChange={(e) => onChange({ hostname: e.target.value })}
@@ -46,21 +46,19 @@ export function MachineSection({
       </Field>
       <Field label={t('remote.mac')} hint={t('remote.macHint')}>
         <input
-          className="field-sm max-w-sm font-mono"
+          className="field max-w-sm font-mono"
           placeholder="aa:bb:cc:dd:ee:ff"
           value={machine.macAddress}
           onChange={(e) => onChange({ macAddress: e.target.value })}
         />
       </Field>
-      <fieldset className="min-w-0 border-t border-line pt-5">
-        <legend className="text-[17px] font-bold text-ink">
-          {t('admin.templatesPage.protocols')}
-        </legend>
+      <fieldset className="block-section min-w-0">
+        <legend className="block-title">{t('admin.templatesPage.protocols')}</legend>
         <ProtocolPanels
           {...tabs}
           badge={(name) =>
             tabs.protocols.find((p) => p.name === name)?.default ? (
-              <span className="text-[10px]" title={t('portal.protocolDefault')}>
+              <span className="text-xs" title={t('portal.protocolDefault')}>
                 ●
               </span>
             ) : null
@@ -74,7 +72,7 @@ export function MachineSection({
                   min={1}
                   max={65535}
                   required
-                  className="field-sm max-w-28"
+                  className="field max-w-28"
                   value={protocol.port || ''}
                   onChange={(e) => onPatch(protocol.name, { port: Number(e.target.value) })}
                 />

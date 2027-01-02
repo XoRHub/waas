@@ -93,7 +93,7 @@ export function ConnectionSection<P extends ConnectionProtocol>({
             protocols={protocols.map((p) => p.name)}
             active={tab}
             onSelect={onTab}
-            badge={(p) => (p === chosen ? <span className="text-[10px]">●</span> : null)}
+            badge={(p) => (p === chosen ? <span className="text-xs">●</span> : null)}
           />
           <label className="flex items-center gap-2 text-sm text-muted">
             <input

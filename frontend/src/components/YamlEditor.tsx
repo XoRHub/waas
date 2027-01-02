@@ -277,7 +277,7 @@ export function YamlEditor({
       </div>
       {/* Under the editor, never over its text. */}
       {!readOnly && (
-        <p id={hintId} className="mt-1 text-[11px] text-muted">
+        <p id={hintId} className="mt-1 text-xs text-muted">
           {t(released ? 'app.yamlTabReleasedHint' : 'app.yamlTabHint')}
         </p>
       )}

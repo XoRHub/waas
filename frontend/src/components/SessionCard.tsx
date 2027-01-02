@@ -392,7 +392,7 @@ export function SessionCard({
 
   const state = (shownPhase || target.protocolSettingsIgnored) && (
     <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-      {shownPhase && <StatusBadge phase={shownPhase} />}
+      {shownPhase && <StatusBadge phase={shownPhase} large={!list} />}
       {stateNote && <span>{stateNote}</span>}
       {target.protocolSettingsIgnored && (
         <Hint
@@ -493,7 +493,7 @@ export function SessionCard({
           {technical}
         </div>
 
-        <div className="mt-auto flex gap-2">{buttons}</div>
+        <div className="mt-auto flex gap-2 *:text-action">{buttons}</div>
       </div>
     </div>
   );

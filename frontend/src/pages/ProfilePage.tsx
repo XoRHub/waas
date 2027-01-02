@@ -93,7 +93,7 @@ function Section({
       className="grid gap-x-9 gap-y-4 border-t border-line py-6 md:grid-cols-[minmax(0,20rem)_minmax(0,38.75rem)]"
     >
       <div className="relative">
-        <h2 id={id} className="inline text-[17px] font-bold text-ink">
+        <h2 id={id} className="inline block-title">
           {title}
         </h2>{' '}
         {help}
@@ -111,7 +111,7 @@ function Section({
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="text-sm font-semibold text-ink">{label}</span>
+      <span className="text-label font-semibold text-ink">{label}</span>
       {children}
     </label>
   );

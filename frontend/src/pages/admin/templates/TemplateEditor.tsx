@@ -189,7 +189,7 @@ export function TemplateEditor({
   const badge = (
     <>
       {/* A real space: the accessible name reads "Advanced ●". */}{' '}
-      <span className="text-[10px] text-primary-ink" title={t('admin.templatesPage.prefillBadge')}>
+      <span className="text-xs text-primary-ink" title={t('admin.templatesPage.prefillBadge')}>
         ●
       </span>
     </>
@@ -666,7 +666,7 @@ export function TemplateEditor({
   const rights = (
     <>
       <section className="space-y-2">
-        <h2 className="text-[17px] font-bold text-ink">{t('admin.templatesPage.access')}</h2>
+        <h2 className="block-title">{t('admin.templatesPage.access')}</h2>
         <GroupsPicker
           value={input.allowedGroups ?? []}
           // Empty list = no restriction: leave the key off the payload.
@@ -825,9 +825,7 @@ export function TemplateEditor({
         {sub(
           'schedule',
           <>
-            <h2 className="text-[17px] font-bold text-ink">
-              {t('admin.templatesPage.tabSchedule')}
-            </h2>
+            <h2 className="block-title">{t('admin.templatesPage.tabSchedule')}</h2>
             {schedule}
           </>,
         )}

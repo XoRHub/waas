@@ -76,12 +76,10 @@ export function ProtocolsFieldset({
     paramDelegated(currentProto?.userParams, pm.name, pm.category);
 
   return (
-    <fieldset className="space-y-3 min-w-0">
-      <legend className="mb-2 text-[17px] font-bold text-ink">
-        {t('admin.templatesPage.protocols')}
-      </legend>
+    <fieldset className="block-section space-y-3 min-w-0">
+      <legend className="block-title">{t('admin.templatesPage.protocols')}</legend>
       {/* relative: the InfoTip bubble spans its nearest positioned ancestor. */}
-      <p className="relative text-xs text-muted">
+      <p className="relative text-hint text-muted">
         {t('admin.templatesPage.protocolsHint')}{' '}
         <InfoTip label={t('admin.templatesPage.protocolsHelpLabel')}>
           {t('admin.templatesPage.protocolsHelp')}
@@ -94,7 +92,7 @@ export function ProtocolsFieldset({
         badge={(p) => (
           <>
             {protocols.find((x) => x.name === p)?.default && (
-              <span className="text-[10px]" title={t('portal.protocolDefault')}>
+              <span className="text-xs" title={t('portal.protocolDefault')}>
                 ●
               </span>
             )}
@@ -119,10 +117,10 @@ export function ProtocolsFieldset({
         allowEmpty
       />
       {protocols.length === 0 && (
-        <p className="text-xs text-wait-fg">{t('admin.templatesPage.noProtocolsYet')}</p>
+        <p className="text-hint text-wait-fg">{t('admin.templatesPage.noProtocolsYet')}</p>
       )}
       {osRejected.length > 0 && (
-        <p className="text-xs text-wait-fg">
+        <p className="text-hint text-wait-fg">
           {t('admin.templatesPage.protocolsOsMismatch', {
             protocols: osRejected.join(', '),
             os,
@@ -130,7 +128,7 @@ export function ProtocolsFieldset({
         </p>
       )}
       {currentProto ? (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-4">
           {protocolMetaOf(meta, currentProto.name)?.experimental && (
             <ExperimentalNotice protocol={currentProto.name} />
           )}
@@ -164,12 +162,12 @@ export function ProtocolsFieldset({
           </Field>
 
           {settings.length > 0 && (
-            <p className="text-xs text-muted">{t('admin.templatesPage.settingsHint')}</p>
+            <p className="text-hint text-muted">{t('admin.templatesPage.settingsHint')}</p>
           )}
           {settings.length > 0 &&
             settings.some(delegated) &&
             !allowedFields?.includes('protocolParams') && (
-              <p className="text-xs text-wait-fg">
+              <p className="text-hint text-wait-fg">
                 {t('admin.templatesPage.settingsNeedOverride')}
               </p>
             )}
@@ -201,7 +199,7 @@ export function ProtocolsFieldset({
             onAudioPortChange={(exposed) => onPatchActive({ exposeAudioPort: exposed })}
             renderSectionExtra={(category) => (
               <label
-                className="flex items-center gap-2 text-xs text-muted"
+                className="flex items-center gap-2 text-sm text-ink lg:whitespace-nowrap"
                 title={t('admin.templatesPage.allowCategoryHint')}
               >
                 <input

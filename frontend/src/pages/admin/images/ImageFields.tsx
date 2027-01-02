@@ -368,7 +368,7 @@ export function SizeFields({ input, onPatch }: Props) {
           />
         </FieldGroup>
       ))}
-      <p className="text-xs text-muted">{t('admin.imagesPage.sizeHint')}</p>
+      <p className="text-hint text-muted">{t('admin.imagesPage.sizeHint')}</p>
     </>
   );
 }

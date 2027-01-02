@@ -31,7 +31,7 @@ export function FilesSection({
       onPatch(name, { sftp: { ...sftp, ...change } });
     return (
       <fieldset key={name} className="min-w-0 space-y-4">
-        <legend className="mb-2 text-[17px] font-bold text-ink">{protocolLabel(name)}</legend>
+        <legend className="mb-2 block-title">{protocolLabel(name)}</legend>
         <div>
           <label className="flex w-fit items-center gap-2 text-sm text-ink">
             <input
@@ -41,11 +41,11 @@ export function FilesSection({
             />
             {t('remote.files')}
           </label>
-          <p className="mt-0.5 text-xs text-muted">
+          <p className="mt-0.5 text-hint text-muted">
             {t(ownLogin ? 'remote.filesHintLogin' : 'remote.filesHint')}
           </p>
           {files && !(ownLogin ? sftp?.hostKey : params?.['host-key']) && (
-            <p className="mt-0.5 text-xs text-wait-fg">
+            <p className="mt-0.5 text-hint text-wait-fg">
               {t(ownLogin ? 'remote.filesNoSftpHostKey' : 'remote.filesNoHostKey')}
             </p>
           )}
@@ -58,7 +58,7 @@ export function FilesSection({
                 min={1}
                 max={65535}
                 placeholder="22"
-                className="field-sm max-w-28"
+                className="field max-w-28"
                 value={sftp?.port || ''}
                 onChange={(e) => patchSftp({ port: Number(e.target.value) || undefined })}
               />
@@ -68,15 +68,17 @@ export function FilesSection({
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="203.0.113.10 ssh-ed25519 AAAA…"
-                className="field-sm font-mono text-xs"
+                className="field font-mono"
                 value={sftp?.hostKey ?? ''}
                 onChange={(e) => patchSftp({ hostKey: e.target.value || undefined })}
               />
             </Field>
             <div>
-              <h3 className="text-sm font-bold text-ink">{t('remote.sftpLogin')}</h3>
-              <p className="text-xs text-muted">{t('remote.sftpLoginHint')}</p>
-              {!loginSet && <p className="text-xs text-wait-fg">{t('remote.sftpLoginMissing')}</p>}
+              <h3 className="category-title">{t('remote.sftpLogin')}</h3>
+              <p className="text-hint text-muted">{t('remote.sftpLoginHint')}</p>
+              {!loginSet && (
+                <p className="text-hint text-wait-fg">{t('remote.sftpLoginMissing')}</p>
+              )}
             </div>
             <CredentialField name="sftpUsername" inputs={inputs} />
             <CredentialField name="sftpPassword" inputs={inputs} />

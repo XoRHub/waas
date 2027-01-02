@@ -7,6 +7,7 @@ import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
 import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { leaves, scalarText, type Tree } from '@/lib/kasmvnc';
+import { SETTING_ROW } from '@/pages/admin/templates/fields';
 import { parseDocument } from 'yaml';
 import type { ParamMeta, ProtocolMeta } from '@/types';
 
@@ -89,7 +90,7 @@ export function ProtocolTabs({
     });
     if (block === 'locked') {
       return (
-        <span className="text-[11px]" title={t('protocolTabs.locked')}>
+        <span className="text-xs" title={t('protocolTabs.locked')}>
           🔒
         </span>
       );
@@ -222,12 +223,8 @@ export function KasmVNCConfigView({
   const { t } = useTranslation();
   return (
     <div className="space-y-1">
-      {heading && (
-        <h4 className="text-xs font-semibold uppercase tracking-wide opacity-60">
-          {t('portal.kasmvncManagedConfig')}
-        </h4>
-      )}
-      <p className="text-xs opacity-60">
+      {heading && <h3 className="block-title">{t('portal.kasmvncManagedConfig')}</h3>}
+      <p className="text-hint opacity-60">
         {variant === 'effective'
           ? t('portal.kasmvncManagedConfigHintEffective')
           : t('portal.kasmvncManagedConfigHintTemplate')}
@@ -243,7 +240,7 @@ export function KasmVNCConfigView({
           rows={Math.max(8, Math.min(20, config.trimEnd().split('\n').length + 1))}
         />
       ) : (
-        <p className="text-xs italic opacity-60">{t('portal.kasmvncManagedConfigEmpty')}</p>
+        <p className="text-hint italic opacity-60">{t('portal.kasmvncManagedConfigEmpty')}</p>
       )}
     </div>
   );
@@ -400,13 +397,13 @@ export function ProtocolParamsForm({
       />
       <span>
         {t('protocolTabs.exposeAudioPort')}
-        <span className="block text-xs text-muted">{t('protocolTabs.exposeAudioPortHint')}</span>
+        <span className="block text-hint text-muted">{t('protocolTabs.exposeAudioPortHint')}</span>
       </span>
     </label>
   ) : audioPortExposed ? (
-    <p className="text-xs text-muted">{t('protocolTabs.audioPortExposed')}</p>
+    <p className="text-hint text-muted">{t('protocolTabs.audioPortExposed')}</p>
   ) : (
-    <p className="rounded-control bg-wait-bg px-2 py-1.5 text-xs text-wait-fg">
+    <p className="rounded-control bg-wait-bg px-2 py-1.5 text-hint text-wait-fg">
       {t('protocolTabs.audioPortMissing')}
     </p>
   );
@@ -424,25 +421,28 @@ export function ProtocolParamsForm({
     />
   );
 
+  const nativeConfig = hasNativeConfig(protocol) ? kasmvncConfig : undefined;
+  // Without a title, a line of text is no block.
+  const titled = nativeConfig !== undefined || all.length > 0;
   return (
-    <div className="space-y-4">
-      {hasNativeConfig(protocol) && kasmvncConfig !== undefined ? (
+    <div className={`space-y-5 ${titled ? 'block-section' : ''}`}>
+      {nativeConfig ? (
         // Not "no parameters": the kasmvnc config exists and applies, it
         // just does not travel through userParams/guacd — show it.
-        <KasmVNCConfigView config={kasmvncConfig.content} variant={kasmvncConfig.variant} />
+        <KasmVNCConfigView config={nativeConfig.content} variant={nativeConfig.variant} />
       ) : all.length > 0 ? (
         <>
           <div>
-            <h3 className="text-sm font-bold text-ink">
+            <h3 className="block-title">
               {title ?? t('protocolTabs.settingsTitle', { protocol: protocolLabel(protocol) })}
             </h3>
-            {hint && <p className="text-xs text-muted">{hint}</p>}
+            {hint && <p className="text-hint text-muted">{hint}</p>}
           </div>
           {sections.map((section) => (
-            <section key={section.category} className="space-y-3">
+            <section key={section.category} className="category-section space-y-3">
               {(sections.length > 1 || renderSectionExtra) && (
-                <div className="flex flex-wrap items-center justify-between gap-x-3">
-                  <h4 className="text-xs font-semibold text-muted">
+                <div className={SETTING_ROW}>
+                  <h4 className="category-title sm:col-span-2">
                     {t(`protocolTabs.paramCategory.${section.category}`, section.category)}
                   </h4>
                   {renderSectionExtra?.(section.category)}
@@ -472,7 +472,7 @@ export function ProtocolParamsForm({
           )}
         </>
       ) : (
-        <p className="text-xs text-muted">{t('portal.noTunableParams')}</p>
+        <p className="text-hint text-muted">{t('portal.noTunableParams')}</p>
       )}
       {!hasAudioSection && audioPortControl}
     </div>

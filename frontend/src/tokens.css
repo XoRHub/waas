@@ -58,6 +58,30 @@
   /* What the other workspaces use of it. */
   --color-quota-others: var(--waas-quota-others);
 
+  /* Text sizes, by what the text is; Tailwind's own scale does the rest. */
+  --text-menu: 1.0625rem; /* 17px */
+  --text-menu--line-height: 1.5rem;
+  --text-title: 1.0625rem; /* of a block of a form */
+  --text-title--line-height: 1.5rem;
+  --text-action: 1.0625rem; /* the main button of a card, "+ New" */
+  --text-action--line-height: 1.5rem;
+  --text-button: 0.9375rem; /* 15px */
+  --text-button--line-height: 1.3125rem;
+  --text-label: 0.9375rem; /* the name of a field, of a category */
+  --text-label--line-height: 1.3125rem;
+  --text-field: 0.9375rem;
+  --text-field--line-height: 1.3125rem;
+  --text-field-sm: 0.875rem; /* 14px */
+  --text-field-sm--line-height: 1.3125rem;
+  --text-state: 0.90625rem; /* 14.5px */
+  --text-state--line-height: 1.25rem;
+  --text-state-dense: 0.84375rem; /* 13.5px */
+  --text-state-dense--line-height: 1.125rem;
+  --text-hint: 0.84375rem;
+  --text-hint--line-height: 1.1875rem;
+  --text-setting: 0.84375rem; /* the technical name of a setting */
+  --text-setting--line-height: 1.3125rem;
+
   --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
 

@@ -21,10 +21,8 @@ export function OverridesFieldset({
 
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-2 text-[17px] font-bold text-ink">
-        {t('admin.templatesPage.overrides')}
-      </legend>
-      <p className="mb-2 text-xs text-muted">{t('admin.templatesPage.overridesHint')}</p>
+      <legend className="block-title mb-2">{t('admin.templatesPage.overrides')}</legend>
+      <p className="mb-2 text-hint text-muted">{t('admin.templatesPage.overridesHint')}</p>
       <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
         {fields.map(({ name: f, description }) => (
           <label

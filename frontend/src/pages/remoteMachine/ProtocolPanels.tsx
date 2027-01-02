@@ -36,7 +36,7 @@ export function ProtocolPanels({
           key={p.name}
           data-protocol={p.name}
           hidden={p.name !== tabs.active}
-          className="space-y-4"
+          className="flex flex-col gap-4"
         >
           {children(p)}
         </div>

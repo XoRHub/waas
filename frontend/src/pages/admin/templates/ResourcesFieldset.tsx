@@ -23,7 +23,7 @@ export function ResourcesFieldset({
 
   const input = (kind: 'requests' | 'limits', res: 'cpu' | 'memory') => (
     <input
-      className={`field-sm mt-0.5 ${compact ? 'font-mono' : ''}`}
+      className={`field mt-0.5 ${compact ? 'font-mono' : ''}`}
       value={values[kind]?.[res] ?? ''}
       // Compact is for sidecars: 500m / 1Gi would read as suggested sizes.
       placeholder={
@@ -44,7 +44,7 @@ export function ResourcesFieldset({
         {(['limits', 'requests'] as const).flatMap((kind) =>
           (['cpu', 'memory'] as const).map((res) => (
             <label key={`${kind}-${res}`} className="block">
-              <span className="font-mono text-xs text-muted">
+              <span className="font-mono text-label text-muted">
                 {kind} {res}
               </span>
               {input(kind, res)}
@@ -67,7 +67,7 @@ export function ResourcesFieldset({
             </p>
             {(['cpu', 'memory'] as const).map((res) => (
               <label key={res} className="block">
-                <span className="font-mono text-xs text-muted">{res}</span>
+                <span className="font-mono text-label text-muted">{res}</span>
                 {input(kind, res)}
               </label>
             ))}

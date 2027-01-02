@@ -68,7 +68,7 @@ export function VolumesSection({ onReuse }: { onReuse: (volume: RetainedVolume) 
                   type="button"
                   onClick={() => onReuse(v)}
                   aria-label={t('volumes.reuseName', { name: v.name, namespace: v.namespace })}
-                  className="btn-outline flex-1 py-2"
+                  className="btn-outline flex-1 py-2 text-action"
                 >
                   {t('volumes.reuse')}
                 </button>

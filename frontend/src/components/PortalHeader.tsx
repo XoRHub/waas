@@ -34,7 +34,7 @@ export function PortalHeader({
       type="button"
       aria-current={active === id ? 'page' : undefined}
       onClick={onClick}
-      className={`focus-ring border-b-3 px-3 py-2.5 text-ink ${
+      className={`focus-ring border-b-3 px-3 py-2.5 text-menu text-ink ${
         active === id ? 'border-primary font-bold' : 'border-transparent hover:border-line-strong'
       }`}
     >

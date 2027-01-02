@@ -70,7 +70,7 @@ body {
 }
 /* The transparent border keeps every button the same height in a row. */
 @utility btn {
-  @apply focus-ring rounded-button border border-transparent px-3 py-1.5 text-sm disabled:opacity-50;
+  @apply focus-ring rounded-button border border-transparent px-3 py-1.5 text-button disabled:opacity-50;
 }
 @utility btn-primary {
   @apply btn bg-primary text-on-primary hover:bg-primary/90;
@@ -85,12 +85,13 @@ body {
 @utility btn-destroy {
   @apply btn bg-danger font-semibold text-surface hover:bg-danger/90;
 }
-/* disabled:opacity-100: iOS fades a disabled field on its own. */
+/* disabled:opacity-100: iOS fades a disabled field on its own. 16px to the
+   touch, whatever the size next to it: under that, iOS zooms in on the field. */
 @utility field {
-  @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-2 text-ink disabled:cursor-not-allowed disabled:bg-soft disabled:text-muted disabled:opacity-100 aria-invalid:border-danger pointer-coarse:min-h-11;
+  @apply focus-ring w-full rounded-control border border-line-strong bg-surface px-3 py-1.5 text-field text-ink disabled:cursor-not-allowed disabled:bg-soft disabled:text-muted disabled:opacity-100 aria-invalid:border-danger pointer-coarse:min-h-11 pointer-coarse:text-base!;
 }
 @utility field-sm {
-  @apply field py-1.5 text-sm;
+  @apply field text-field-sm;
 }
 @utility chip {
   @apply inline-block rounded-chip px-2 py-0.5 text-xs font-semibold;
@@ -100,6 +101,33 @@ body {
 }
 @utility panel {
   @apply rounded-card bg-surface shadow-card;
+}
+
+@utility block-title {
+  @apply text-title font-bold text-ink;
+}
+@utility category-title {
+  @apply text-label font-bold text-ink;
+}
+/* A block of a form, in a column with gap-4: a line above, except for the
+   first. Floated, a legend leaves the border of its fieldset, which would
+   otherwise run through it. */
+@utility block-section {
+  &:not(:first-child) {
+    @apply mt-2 border-t border-line pt-5;
+  }
+  & > legend {
+    @apply float-left mb-2 w-full;
+  }
+  & > legend + * {
+    @apply clear-both;
+  }
+}
+/* A category of settings, in a list with space-y-5. */
+@utility category-section {
+  & + & {
+    @apply border-t border-line pt-4;
+  }
 }
 
 /* A checkbox drawn as a switch. Native again where the colors are forced: the

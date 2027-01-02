@@ -78,7 +78,7 @@ export function InfoTip({ label, children }: { label: string; children: string }
         // No top: the bubble stays under the button, wherever it sits.
         bubbleClassName="inset-x-0 mt-5"
         // before: an area wide enough to tap around the small circle.
-        className="relative inline-flex h-3.5 w-3.5 cursor-help items-center justify-center rounded-full bg-line text-[9px] font-semibold text-ink before:absolute before:-inset-1.5"
+        className="relative inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-line text-xs font-semibold text-ink before:absolute before:-inset-1.5"
       >
         ?
       </Hint>

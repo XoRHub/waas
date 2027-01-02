@@ -64,9 +64,10 @@ export function CardPreview({
           )}
           {ready ? (
             <>
-              <StatusBadge phase="Running" />
-              <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-1 gap-y-1">
-                <span className="font-mono text-[13px]">{specs}</span>
+              <StatusBadge phase="Running" large />
+              {/* A long size wraps in its own column, not the badge under it. */}
+              <div className="flex min-h-6 items-center justify-between gap-x-1">
+                <span className="min-w-0 font-mono text-[13px]">{specs}</span>
                 {protocols.length > 0 && (
                   <ProtocolBadges
                     protocols={protocols.map((name, i) => ({ name, default: i === 0 }))}

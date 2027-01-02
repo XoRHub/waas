@@ -74,7 +74,7 @@ function Check({
         {label}
       </label>
       {hint && (
-        <p id={hintId} className="mt-0.5 ml-6 text-xs text-muted">
+        <p id={hintId} className="mt-0.5 ml-6 text-hint text-muted">
           {hint}
         </p>
       )}
@@ -229,7 +229,7 @@ export function LimitFields({ input, onPatch }: Props) {
           }
         />
       </FieldGroup>
-      <p className="text-xs text-muted">{t('admin.imagesPage.sizeHint')}</p>
+      <p className="text-hint text-muted">{t('admin.imagesPage.sizeHint')}</p>
     </>
   );
 }
@@ -256,7 +256,7 @@ export function DurationFields({ input, onPatch }: Props) {
           />
         </Field>
       ))}
-      <p className="text-xs text-muted">{tp('durationHint')}</p>
+      <p className="text-hint text-muted">{tp('durationHint')}</p>
       {expires(input) && (
         <p role="status" className="rounded-control bg-wait-bg px-3 py-2 text-sm text-wait-fg">
           {tp('lifetimeWarning')}
@@ -281,7 +281,7 @@ export function ExchangeFields({ input, onPatch }: Props) {
 
   return (
     <>
-      <p className="text-xs text-muted">{tp('exchangesNote')}</p>
+      <p className="text-hint text-muted">{tp('exchangesNote')}</p>
       <FieldGroup label={tp('clipboard')}>
         <div className="flex flex-col gap-2">
           {/* Granted unless the policy says no. */}

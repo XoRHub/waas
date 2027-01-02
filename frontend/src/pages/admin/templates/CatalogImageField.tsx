@@ -426,12 +426,12 @@ export function CatalogImageField({
             </button>
           )}
           {read && asked && !image && !lookUp(asked) && (
-            <p role="alert" className="mt-1 text-xs text-wait-fg">
+            <p role="alert" className="mt-1 text-hint text-wait-fg">
               {t('admin.templatesPage.imagePickMissing')}
             </p>
           )}
           {warning && (
-            <p id={warningId} className="mt-1 text-xs text-wait-fg">
+            <p id={warningId} className="mt-1 text-hint text-wait-fg">
               {warning}
             </p>
           )}

@@ -60,7 +60,7 @@ function CronLinesField({
       }
     >
       <textarea
-        className="field-sm font-mono"
+        className="field font-mono"
         aria-invalid={!!invalid || undefined}
         rows={3}
         spellCheck={false}
@@ -127,13 +127,13 @@ export function ScheduleEditor({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted">{t('schedule.hint')}</p>
+      <p className="text-hint text-muted">{t('schedule.hint')}</p>
       <Field
         label={t('schedule.timezone')}
         hint={tzInvalid && <span className="text-danger">{t('schedule.invalidTimezone')}</span>}
       >
         <input
-          className="field-sm max-w-sm"
+          className="field max-w-sm"
           aria-invalid={tzInvalid || undefined}
           placeholder="Europe/Paris"
           value={tz}
