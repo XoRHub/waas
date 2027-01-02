@@ -22,11 +22,7 @@ const apiMock = createApiMock({
   '/api/v1/catalog': [],
   '/api/v1/me/quota': { policy: 'default' },
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const workspace = (runtime?: Workspace['runtime']): Workspace =>
   ({
@@ -305,24 +301,17 @@ describe('useRuntimeSettings', () => {
     ['below the UI floor', undefined, { cpu: '100m', memory: '128Mi' }],
   ])('sends a stored value %s unchanged', async (_what, perWorkspace, resources) => {
     apiMock.route('/api/v1/me/quota', { policy: 'default', perWorkspace });
-    try {
-      const onApply = renderForm(workspace({ resources }));
-      const cpu = await screen.findByRole('slider', { name: /CPU/ });
-      const memory = screen.getByRole('slider', { name: /Memory/ });
-      await submit();
-      expect(onApply).toHaveBeenLastCalledWith(null);
+    const onApply = renderForm(workspace({ resources }));
+    const cpu = await screen.findByRole('slider', { name: /CPU/ });
+    const memory = screen.getByRole('slider', { name: /Memory/ });
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith(null);
 
-      // Move one slider: the other keeps its real value.
-      fireEvent.change(cpu, { target: { value: '1100' } });
-      await submit();
-      expect(onApply.mock.lastCall?.[0]?.resources?.memory).toBe(resources.memory);
-      expect(memory).toHaveAttribute(
-        'aria-valuetext',
-        displayMemory(parseMemory(resources.memory)),
-      );
-    } finally {
-      apiMock.route('/api/v1/me/quota', { policy: 'default' });
-    }
+    // Move one slider: the other keeps its real value.
+    fireEvent.change(cpu, { target: { value: '1100' } });
+    await submit();
+    expect(onApply.mock.lastCall?.[0]?.resources?.memory).toBe(resources.memory);
+    expect(memory).toHaveAttribute('aria-valuetext', displayMemory(parseMemory(resources.memory)));
   });
 
   it('gives the current sizing back to the aggregate slider cap', async () => {
@@ -332,13 +321,9 @@ describe('useRuntimeSettings', () => {
       limits: { cpu: '4' },
       used: { cpu: '3' },
     });
-    try {
-      renderForm(workspace({ resources: { cpu: '1', memory: '1Gi' } }));
-      const cpu = await screen.findByRole('slider', { name: /CPU/ });
-      await waitFor(() => expect(cpu).toHaveAttribute('max', '2000'));
-    } finally {
-      apiMock.route('/api/v1/me/quota', { policy: 'default' });
-    }
+    renderForm(workspace({ resources: { cpu: '1', memory: '1Gi' } }));
+    const cpu = await screen.findByRole('slider', { name: /CPU/ });
+    await waitFor(() => expect(cpu).toHaveAttribute('max', '2000'));
   });
 
   // 8 vCPU, 5 used. This one takes 2, and 0.5 beside the desktop.
@@ -448,20 +433,16 @@ describe('useRuntimeSettings', () => {
       limits: { cpu: '4' },
       used: { cpu: '3' },
     });
-    try {
-      const onApply = renderForm(workspace(undefined));
-      const custom = await screen.findByRole('radio', { name: /^Custom/ });
-      await submit();
-      expect(onApply).toHaveBeenLastCalledWith(null);
-      await userEvent.click(custom);
-      await waitFor(() =>
-        expect(screen.getByRole('slider', { name: /CPU/ })).toHaveAttribute('max', '3000'),
-      );
-      await submit();
-      expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '2', memory: '4Gi' } });
-    } finally {
-      apiMock.route('/api/v1/me/quota', { policy: 'default' });
-    }
+    const onApply = renderForm(workspace(undefined));
+    const custom = await screen.findByRole('radio', { name: /^Custom/ });
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith(null);
+    await userEvent.click(custom);
+    await waitFor(() =>
+      expect(screen.getByRole('slider', { name: /CPU/ })).toHaveAttribute('max', '3000'),
+    );
+    await submit();
+    expect(onApply).toHaveBeenLastCalledWith({ resources: { cpu: '2', memory: '4Gi' } });
   });
 
   it.each([

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
@@ -30,18 +30,7 @@ const quota = {
   limits: { storage: '100Gi' },
 };
 const apiMock = createApiMock({ '/api/v1/volumes': volumes, '/api/v1/me/quota': quota });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
-
-afterEach(() => {
-  apiMock.api.delete.mockReset();
-  apiMock.api.delete.mockResolvedValue({ data: {} });
-  apiMock.route('/api/v1/volumes', volumes);
-  apiMock.route('/api/v1/me/quota', quota);
-});
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const onReuse = vi.fn();
 const open = () => {

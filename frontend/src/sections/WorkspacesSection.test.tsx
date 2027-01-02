@@ -25,11 +25,7 @@ const apiMock = createApiMock({
   '/api/v1/workspace-templates': [],
   '/api/v1/catalog': [],
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 describe('pausing with a home awaiting deletion', () => {
   it('asks first, and pauses only on approval', async () => {
@@ -114,7 +110,7 @@ describe('workspace card', () => {
   ])('dates a transition $days days away: $dated', async ({ days, dated }) => {
     const at = new Date(Date.now() + days * 24 * 3600 * 1000);
     await show({ phase: 'Running', nextTransition: { time: at.toISOString(), up: false } });
-    const month = at.toLocaleString(undefined, { month: 'short' });
+    const month = at.toLocaleString('en', { month: 'short' });
     expect(screen.getByText(/^stops /).textContent!.includes(month)).toBe(dated);
   });
 

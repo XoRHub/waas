@@ -19,12 +19,7 @@ const apiMock = createApiMock({
   '/api/v1/catalog': [],
   '/api/v1/meta/version': { version: '0.9.0' },
 });
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 window.scrollTo = () => {}; // nor this
 
@@ -65,7 +60,6 @@ const create = (name: string) =>
   });
 
 beforeEach(() => {
-  apiMock.api.patch.mockReset();
   signIn({ username: 'alice' });
 });
 
@@ -109,30 +103,22 @@ it('does not offer a workspace being deleted as the main action', async () => {
   apiMock.route('/api/v1/workspaces', [
     { id: 'gone', name: 'gone', templateRef: 'xfce', phase: 'Terminating' },
   ]);
-  try {
-    await open(true);
-    expect(await screen.findByRole('button', { name: 'Open desktop' })).toHaveClass('btn-outline');
-  } finally {
-    apiMock.route('/api/v1/workspaces', []);
-  }
+  await open(true);
+  expect(await screen.findByRole('button', { name: 'Open desktop' })).toHaveClass('btn-outline');
 });
 
 it('reuses a retained volume', async () => {
   apiMock.route('/api/v1/volumes', [
     { name: 'home-desk', namespace: 'waas-alice', size: '5Gi', ownerId: 'u1' },
   ]);
-  try {
-    await open(false);
-    await userEvent.click(tab('Volumes'));
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Reuse home-desk (waas-alice)' }),
-    );
-    expect(screen.getByTestId('path')).toHaveTextContent(
-      '/workspaces/new?volume=waas-alice%2Fhome-desk',
-    );
-  } finally {
-    apiMock.route('/api/v1/volumes', []);
-  }
+  await open(false);
+  await userEvent.click(tab('Volumes'));
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Reuse home-desk (waas-alice)' }),
+  );
+  expect(screen.getByTestId('path')).toHaveTextContent(
+    '/workspaces/new?volume=waas-alice%2Fhome-desk',
+  );
 });
 
 it('opens the split view', async () => {
@@ -164,17 +150,13 @@ describe('back from a remote machine', () => {
           })
         : routes(path),
     );
-    try {
-      renderWithProviders(inLayout(<Leave />));
-      await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
-      expect(title()).toHaveTextContent('Remote machines');
-      expect(tab('Remote machines')).toHaveAttribute('aria-current', 'page');
+    renderWithProviders(inLayout(<Leave />));
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(title()).toHaveTextContent('Remote machines');
+    expect(tab('Remote machines')).toHaveAttribute('aria-current', 'page');
 
-      await act(async () => answer());
-      await waitFor(() => expect(title()).toHaveTextContent(then));
-    } finally {
-      apiMock.api.get.mockImplementation(routes);
-    }
+    await act(async () => answer());
+    await waitFor(() => expect(title()).toHaveTextContent(then));
   });
 });
 
@@ -260,14 +242,10 @@ describe('cards or list', () => {
     apiMock.api.get.mockImplementation((path) =>
       path === '/api/v1/workspaces' ? new Promise(() => {}) : routes(path),
     );
-    try {
-      await open(true);
-      const skeleton = document.querySelector('main .animate-pulse')!;
-      expect(skeleton.classList.contains('card-grid')).toBe(cards);
-      expect(view(cards ? 'Cards' : 'List')).toHaveAttribute('aria-pressed', 'true');
-    } finally {
-      apiMock.api.get.mockImplementation(routes);
-    }
+    await open(true);
+    const skeleton = document.querySelector('main .animate-pulse')!;
+    expect(skeleton.classList.contains('card-grid')).toBe(cards);
+    expect(view(cards ? 'Cards' : 'List')).toHaveAttribute('aria-pressed', 'true');
   });
 
   // Every control (name, explanation, state), menu entry and text of a view.

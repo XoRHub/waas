@@ -9,12 +9,7 @@ import { AuthCallbackPage } from './AuthCallbackPage';
 import type { User } from '@/types';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const navigate = vi.fn();
 vi.mock('react-router', async (importOriginal) => ({
@@ -35,7 +30,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   navigate.mockReset();
-  apiMock.api.get.mockReset();
 });
 
 it('signs the user in and sends them to their landing page', async () => {

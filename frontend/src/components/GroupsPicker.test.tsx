@@ -8,11 +8,7 @@ import en from '@/i18n/locales/en.json';
 import { GroupsPicker } from './GroupsPicker';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 beforeEach(() => {
   apiMock.route('/api/v1/admin/groups', ['dev', 'ops']);

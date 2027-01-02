@@ -11,11 +11,7 @@ import { PageFrame } from './PageFrame';
 import { PortalHeader } from './PortalHeader';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const link = (label: string, visibility: string, position = 'center', url = '') => ({
   label,

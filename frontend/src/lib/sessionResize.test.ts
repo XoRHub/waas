@@ -3,18 +3,13 @@ import { createApiMock } from '@/test/apiMock';
 import { createSessionResizer } from './sessionResize';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
   vi.useRealTimers();
-  apiMock.api.post.mockClear();
 });
 
 const resizer = (over: Partial<Parameters<typeof createSessionResizer>[0]> = {}) =>

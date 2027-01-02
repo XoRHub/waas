@@ -39,11 +39,7 @@ const apiMock = createApiMock({
   ],
   '/api/v1/users/u-alice': { id: 'u-alice', username: 'alice' },
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 it.each([en.admin.auditPage.removeAccount, en.admin.auditPage.clearFilters])(
   'opens on the account the address names, until removed: %s',
@@ -91,7 +87,6 @@ it('reports a date of the address that it cannot apply', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(en.admin.auditPage.invalidDate);
 });
 
-// Last: it replaces the answers of the mock.
 it('is not empty past the last page, and marks the previous answer as such', async () => {
   const get = apiMock.api.get.getMockImplementation()!;
   apiMock.api.get.mockImplementation((path) => {

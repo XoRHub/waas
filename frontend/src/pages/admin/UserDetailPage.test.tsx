@@ -134,14 +134,9 @@ const apiMock = createApiMock({
   ],
   '/api/v1/admin/images': [],
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 beforeEach(() => {
-  apiMock.api.delete.mockClear();
   useToastStore.getState().dismiss();
   signIn({ id: 'admin1', username: 'boss', role: 'admin' });
 });
@@ -184,15 +179,11 @@ describe('the page of an account', () => {
     const at = new Date();
     at.setHours(9, 42, 7);
     apiMock.route('/api/v1/users/u-alice', { ...alice, lastLoginAt: at.toISOString() });
-    try {
-      await open();
-      expect(section(up.identity).getByText(/^Today, 9:42\sAM$/)).toBeInTheDocument();
-      expect(
-        section(up.activity).getByText(formatDateTime('2026-07-10T08:00:00Z')),
-      ).toHaveTextContent(/:00:00/);
-    } finally {
-      apiMock.route('/api/v1/users/u-alice', alice);
-    }
+    await open();
+    expect(section(up.identity).getByText(/^Today, 9:42\sAM$/)).toBeInTheDocument();
+    expect(
+      section(up.activity).getByText(formatDateTime('2026-07-10T08:00:00Z')),
+    ).toHaveTextContent(/:00:00/);
   });
 
   it('lists what this account owns, and nothing of the others', async () => {
@@ -290,7 +281,6 @@ describe('the page of an account', () => {
     expect(remote.closest('li')).toHaveTextContent(en.app.granted);
     expect(screen.getByText(up.overridesAdmin)).toBeInTheDocument();
     expect(screen.queryByText(en.admin.policiesPage.nothing)).toBeNull();
-    apiMock.route('/api/v1/users/u-alice', alice);
   });
 
   it('says that the usage is still being read', async () => {
@@ -304,7 +294,6 @@ describe('the page of an account', () => {
     await screen.findByText(up.noPolicyNote);
     await screen.findByText(up.noActivity);
     await waitFor(() => expect(screen.getAllByText(en.app.loading)).toHaveLength(1));
-    apiMock.api.get.mockImplementation(read);
   });
 
   it('leads to the form of the account, and back to the list', async () => {

@@ -34,11 +34,7 @@ const stableRecommendation: DeploymentRecommendation = { podSecurityContext: { r
 const betaRecommendation: DeploymentRecommendation = { podSecurityContext: { runAsUser: 2 } };
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // One catalog per mode, plus a disabled one that must never be offered.
 const catalogs: CatalogImage[] = [

@@ -102,12 +102,7 @@ const apiMock = createApiMock({
     { name: 'kasm', displayName: 'Kasm', registry: 'r/kasm', enabled: true },
   ],
 });
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const saveButton = () => screen.getByRole('button', { name: en.app.save });
 const continueButton = () => screen.getByRole('button', { name: en.portal.create.continue });
@@ -137,7 +132,6 @@ const create = async () => {
 };
 
 beforeEach(() => {
-  apiMock.api.put.mockClear();
   apiMock.route(POLICIES, [rich, sparse, everyone]);
   signIn({ username: 'admin', role: 'admin' });
 });

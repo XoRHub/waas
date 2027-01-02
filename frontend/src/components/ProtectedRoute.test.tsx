@@ -5,10 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { User } from '@/types';
 import { useAuthStore } from '@/stores/authStore';
+import { createApiMock } from '@/test/apiMock';
 import { ProtectedRoute } from './ProtectedRoute';
 
 // The footer reads the appearance: no answer here, it shows the product's own.
-vi.mock('@/lib/api', () => ({ api: { get: () => Promise.reject(new Error('down')) } }));
+const apiMock = createApiMock();
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const marc = { id: 'u1', username: 'marc', role: 'user' } as User;
 const root = { id: 'u2', username: 'root', role: 'admin' } as User;
@@ -18,14 +20,16 @@ afterEach(() => {
   useAuthStore.setState({ user: null, ready: false, signedOutReason: null });
 });
 
-function renderAt(path: string, adminOnly = false) {
+function renderAt(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route element={<ProtectedRoute adminOnly={adminOnly} />}>
+          <Route element={<ProtectedRoute />}>
             <Route path="/" element={<p>portal</p>} />
+          </Route>
+          <Route element={<ProtectedRoute adminOnly />}>
             <Route path="/admin" element={<p>admin</p>} />
           </Route>
           <Route path="/login" element={<p>login</p>} />
@@ -72,13 +76,14 @@ describe('ProtectedRoute', () => {
 
   it('keeps a non-admin out of the admin console', () => {
     useAuthStore.setState({ user: marc, ready: true });
-    renderAt('/admin', true);
+    renderAt('/admin');
     expect(screen.queryByText('admin')).toBeNull();
+    expect(screen.getByText('portal')).toBeTruthy();
   });
 
   it('lets an admin through', () => {
     useAuthStore.setState({ user: root, ready: true });
-    renderAt('/admin', true);
+    renderAt('/admin');
     expect(screen.getByText('admin')).toBeTruthy();
   });
 });

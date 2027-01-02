@@ -12,11 +12,7 @@ import { SidecarsFieldset } from './SidecarsFieldset';
 import { TemplateEditor } from './TemplateEditor';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const tp = en.admin.templatesPage;
 
@@ -46,7 +42,6 @@ const template = (over?: Record<string, unknown>): TemplateInput => ({
 });
 
 beforeEach(() => {
-  apiMock.api.put.mockClear();
   apiMock.route('/api/v1/admin/images', []);
   apiMock.route('/api/v1/meta/placeholders', []);
   apiMock.route('/api/v1/meta/override-fields', []);

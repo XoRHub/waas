@@ -25,11 +25,7 @@ const apiMock = createApiMock({
   '/api/v1/me/quota': { features: { remoteWorkspaces: true } },
 });
 const { api } = apiMock;
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
 const serve = api.get.getMockImplementation()!;
@@ -38,8 +34,6 @@ const IMAGES = '/api/v1/admin/images';
 const POLICIES = '/api/v1/admin/policies';
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  api.get.mockImplementation(serve);
   apiMock.route(TEMPLATES, [{ name: 'xfce', displayName: 'XFCE', allowedOverrides: ['env'] }]);
   apiMock.route(IMAGES, []);
   signIn({ username: 'admin', role: 'admin' });

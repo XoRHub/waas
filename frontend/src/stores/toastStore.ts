@@ -1,5 +1,6 @@
 import { MutationCache } from '@tanstack/react-query';
 import { create } from 'zustand';
+import { ApiError } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 
 interface ToastState {
@@ -30,10 +31,8 @@ export const useToastStore = create<ToastState>()((set) => ({
   dismiss: () => set({ toast: null }),
 }));
 
-/** Read by shape, not `instanceof ApiError`: most tests mock @/lib/api
- * without it. */
 export const isUnauthorized = (error: unknown) =>
-  (error as { problem?: { status?: number } } | null)?.problem?.status === 401;
+  error instanceof ApiError && error.problem.status === 401;
 
 /** `onError` of a mutation whose callers render no error themselves. */
 export const toastError = (error: Error) => {

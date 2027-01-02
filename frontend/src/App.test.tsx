@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createApiMock } from '@/test/apiMock';
+import { unlocked } from '@/test/page';
 import { signIn } from '@/test/render';
 import { applyTheme } from '@/lib/theme';
 import { useAuthStore } from '@/stores/authStore';
@@ -13,12 +14,7 @@ const apiMock = createApiMock({
   '/api/v1/auth/providers': { local: true, oidc: { enabled: false } },
   [VERSION]: { version: '0.9.0' },
 });
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 // jsdom has none; the layouts restore the scroll of their pages.
 window.scrollTo = () => {};
 // Each test seeds the session itself; jsdom has no EventSource.
@@ -180,7 +176,11 @@ describe('moving around', () => {
   let slides: unknown[][] = [];
   let end = Promise.resolve();
   const main = () => screen.getByRole('main');
-  const settled = () => waitFor(() => expect(main()).not.toHaveAttribute('data-slide'));
+  // Nor is a form about to start over: a click meanwhile would be lost.
+  const settled = async () => {
+    await waitFor(() => expect(main()).not.toHaveAttribute('data-slide'));
+    await unlocked();
+  };
   const at = (name: string) => screen.findByRole('heading', { level: 1, name });
   const click = async (role: 'link' | 'button' | 'menuitem', name: string | RegExp) =>
     userEvent.click(await screen.findByRole(role, { name }));
@@ -234,7 +234,6 @@ describe('moving around', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    apiMock.api.get.mockImplementation(routed);
     // What was searched and scrolled leaves with the account.
     act(() => useAuthStore.getState().clearLocal('no-session'));
     vi.unstubAllGlobals();
@@ -326,7 +325,7 @@ describe('moving around', () => {
     await settled();
     slides = [];
     await click('link', 'Edit Kasm catalog');
-    await screen.findByRole('table');
+    await at('Kasm catalog');
     await settled();
     const box = () => screen.getByRole('table').parentElement!;
     box().scrollTop = 300;

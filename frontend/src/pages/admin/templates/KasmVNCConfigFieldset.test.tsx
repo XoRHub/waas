@@ -11,11 +11,7 @@ import type { CatalogImage } from '@/types';
 import { KasmVNCConfigFieldset } from './KasmVNCConfigFieldset';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // Excerpt of kasmweb/terminal:1.19.0's kasmvnc_defaults.yaml — every
 // essential's keys but pointer.game_mode (hidden-when-absent case).
@@ -70,6 +66,7 @@ const catalogs: CatalogImage[] = [
 ];
 
 beforeEach(() => {
+  last.value = undefined;
   apiMock.route('/api/v1/admin/images', catalogs);
   apiMock.route('/api/v1/meta/protocols', [
     {
@@ -86,7 +83,7 @@ beforeEach(() => {
 // Stateful host: the fieldset is controlled by the dialog in the app,
 // so an edit only shows when the value round-trips. `last` exposes the
 // text handed to the dialog.
-const last = { value: '' };
+const last: { value?: string } = {};
 function Host({
   initial = '',
   image = TERMINAL,

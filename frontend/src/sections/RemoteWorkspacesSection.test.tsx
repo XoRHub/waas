@@ -9,11 +9,7 @@ import { RemoteWorkspacesSection } from './RemoteWorkspacesSection';
 
 const machine = { id: 'r1', name: 'NAS', hostname: 'nas.example.lan', port: 22, protocol: 'ssh' };
 const apiMock = createApiMock({ '/api/v1/meta/protocols': [] });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const show = async (over: object = {}) => {
   apiMock.route('/api/v1/remote-workspaces', [{ ...machine, ...over }]);

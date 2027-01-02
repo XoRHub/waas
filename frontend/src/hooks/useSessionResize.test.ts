@@ -5,11 +5,7 @@ import { createApiMock } from '@/test/apiMock';
 import { useSessionResize } from './useSessionResize';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 /** jsdom has no ResizeObserver: capture callbacks, fire them by hand. */
 class FakeResizeObserver {
@@ -38,7 +34,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  apiMock.api.post.mockClear();
   FakeResizeObserver.instances = [];
 });
 

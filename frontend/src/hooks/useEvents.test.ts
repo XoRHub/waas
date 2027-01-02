@@ -9,11 +9,7 @@ import { useEvents } from './useEvents';
 import type { User } from '@/types';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 /** jsdom has no EventSource: record the URLs, fire the callbacks by hand. */
 class FakeEventSource {
@@ -59,7 +55,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  apiMock.api.post.mockReset();
   FakeEventSource.instances = [];
   useAuthStore.setState({ user: null, ready: false });
 });

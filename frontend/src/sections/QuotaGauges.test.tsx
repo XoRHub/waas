@@ -6,11 +6,7 @@ import { createApiMock } from '@/test/apiMock';
 import { QuotaGauges, QuotaShares } from './QuotaGauges';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const open = (quota: object) => {
   apiMock.route('/api/v1/me/quota', {

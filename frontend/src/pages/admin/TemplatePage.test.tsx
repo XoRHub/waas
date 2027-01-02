@@ -19,12 +19,7 @@ const apiMock = createApiMock({
   '/api/v1/meta/placeholders': [],
   '/api/v1/admin/images': [],
 });
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const tp = en.admin.templatesPage;
 const LIST = '/admin/templates';
@@ -108,9 +103,6 @@ const edit = async (name = 'tpl1') => {
 const serve = apiMock.api.get.getMockImplementation()!;
 
 beforeEach(() => {
-  apiMock.api.get.mockImplementation(serve);
-  apiMock.api.put.mockClear();
-  apiMock.api.post.mockClear();
   apiMock.route(TEMPLATES, [stored]);
   signIn({ username: 'admin', role: 'admin' });
 });
@@ -139,15 +131,11 @@ describe('TemplatePage', () => {
     apiMock.api.get.mockImplementation((path: string) =>
       path === TEMPLATES && down ? Promise.reject(new Error('down')) : table(path),
     );
-    try {
-      renderPage(`${LIST}/:name`, <TemplatePage />, `${LIST}/tpl1`);
-      const retry = await screen.findByRole('button', { name: en.app.retry });
-      down = false;
-      await userEvent.click(retry);
-      expect(await screen.findByRole('button', { name: en.app.save })).toBeInTheDocument();
-    } finally {
-      apiMock.api.get.mockImplementation(table);
-    }
+    renderPage(`${LIST}/:name`, <TemplatePage />, `${LIST}/tpl1`);
+    const retry = await screen.findByRole('button', { name: en.app.retry });
+    down = false;
+    await userEvent.click(retry);
+    expect(await screen.findByRole('button', { name: en.app.save })).toBeInTheDocument();
   });
 
   it('has nothing to save nor to lose on a template just opened', async () => {
@@ -239,6 +227,10 @@ describe('TemplatePage', () => {
     await userEvent.type(pattern, 'x');
     expect(saveButton()).toBeEnabled();
     await userEvent.clear(pattern);
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: `+ ${tp.addEnv}` }));
+    expect(saveButton()).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: '✕' }));
     expect(saveButton()).toBeDisabled();
   });
 

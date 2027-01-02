@@ -9,11 +9,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { ProfilePage } from './ProfilePage';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // theme.ts calls window.matchMedia at module load; jsdom has no matchMedia.
 vi.mock('@/lib/theme', () => ({
@@ -38,7 +34,6 @@ const renderProfile = () =>
 
 describe('ProfilePage', () => {
   beforeEach(() => {
-    apiMock.api.patch.mockClear();
     apiMock.route('/api/v1/auth/providers', { local: true, oidc: { enabled: true } });
     apiMock.route('/api/v1/me/quota', { features: {} });
     // The hook writes the PATCH response back into the auth store — echo

@@ -37,14 +37,9 @@ const apiMock = createApiMock({
     warnings: ['two policies share a priority'],
   },
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 beforeEach(() => {
-  for (const method of [apiMock.api.patch, apiMock.api.post]) method.mockClear();
   useToastStore.getState().dismiss();
   signIn({ id: 'admin1', username: 'boss', role: 'admin' });
 });

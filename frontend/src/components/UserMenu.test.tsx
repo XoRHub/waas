@@ -7,11 +7,7 @@ import { createApiMock } from '@/test/apiMock';
 import { UserMenu } from './UserMenu';
 
 const apiMock = createApiMock({ '/api/v1/me/quota': { policy: '' } });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 it('links to the documentation and the issues in a new tab, above Sign out', async () => {
   signIn({ username: 'alice' });

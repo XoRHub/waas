@@ -21,12 +21,7 @@ function SessionFiles(props: Omit<ComponentProps<typeof Files>, 'state'>) {
 
 // The token refresh goes through the api client; the files routes do not.
 const apiMock = createApiMock();
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -60,7 +55,6 @@ function stubFiles(routes: Record<string, () => Response>) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  apiMock.api.post.mockClear();
 });
 
 describe('SessionFiles', () => {

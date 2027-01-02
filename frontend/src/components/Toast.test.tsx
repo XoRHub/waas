@@ -18,12 +18,7 @@ import { toastMutationCache, toastSuccess, useToastStore } from '@/stores/toastS
 import { SUCCESS_MS, successMs, Toast } from './Toast';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // The app's client: a mutation that starts takes the last failure away.
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -36,8 +31,6 @@ const shown = () => useToastStore.getState().toast?.message;
 
 afterEach(() => {
   useToastStore.getState().dismiss();
-  apiMock.api.delete.mockReset();
-  apiMock.api.patch.mockReset();
 });
 
 it('shows the failure until dismissed', async () => {

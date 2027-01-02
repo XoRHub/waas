@@ -44,14 +44,9 @@ const contractors = {
 const bare = { name: 'bare', priority: 100, subjects: [{ kind: 'Group', name: 'x' }], limits: {} };
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 beforeEach(() => {
-  apiMock.api.delete.mockClear();
   apiMock.route(POLICIES, [bare, contractors, devs, standard]);
   signIn({ username: 'root', role: 'admin' });
 });

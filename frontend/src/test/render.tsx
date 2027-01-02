@@ -1,6 +1,6 @@
 import { createContext, use, useState, type ReactElement, type ReactNode } from 'react';
-import { afterEach } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { afterEach, expect, type Mock } from 'vitest';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider, useRouteError } from 'react-router';
 import '@testing-library/jest-dom/vitest';
@@ -61,6 +61,12 @@ export function renderWithProviders(ui: ReactElement, path: string | string[] = 
     ),
   });
 }
+
+/** Once the answer to a GET is on screen: what is absent then stays absent. */
+export const answered = async (get: Mock, path: string) => {
+  await waitFor(() => expect(get).toHaveBeenCalledWith(path));
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
+};
 
 /** The tab row as read: each label, `[locked]` after a tab wearing the lock. */
 export const tabTexts = () =>

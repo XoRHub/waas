@@ -14,11 +14,7 @@ const apiMock = createApiMock({
   '/api/v1/meta/override-fields': [],
   '/api/v1/meta/placeholders': [],
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const labels = en.admin.templatesPage;
 
