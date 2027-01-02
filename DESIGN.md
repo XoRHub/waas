@@ -296,8 +296,8 @@ single gold for the signature. Greens lean to the natural side, never mint neon.
   experimental protocol on a dark badge. It is a signature, not a button color.
 - **Ink (`#12301F`):** text. A green so dark it reads as black. Never use pure
   black for text (the portal falls back to it only on an admin color where
-  nothing else reads); it sits behind a live desktop, in a dialog veil and in
-  the dark theme's shadows.
+  nothing else reads); it sits behind a live desktop, in a dialog veil, in the
+  dark theme's shadows and in some others (`shadow-lg`).
 - **Aubergine (`#25212E`):** the frame of the drawn screens, and the family of
   the dark theme. The dark theme is aubergine, not black and not green.
 
@@ -353,8 +353,8 @@ Both are self-hosted, under the OFL; nothing is loaded from a font service.
   boxes.
 - A creation goes step by step, numbered because it is a sequence; a passed step
   is ticked and can be reopened. Editing uses tabs.
-- Everything works at 390px wide without scrolling sideways, and a touch target
-  is at least 44px high.
+- Everything works at 390px wide without scrolling sideways, and on a touch screen
+  the main controls (buttons, fields, tabs, menus) are at least 44px high.
 
 ## Elevation & Depth
 
@@ -379,9 +379,9 @@ gold ribbon, as in the wallpaper. Use it for large surfaces (sign-in, cover,
 banner), once per surface, never behind a paragraph.
 
 Icons are drawn with a line on a 24px grid, in the text color
-(`components/Icon.tsx`). Application logos keep their own colors, grey when the
-desktop is down (paused, stopped, unavailable, being deleted). No emoji as an
-icon.
+(`components/Icon.tsx`). Application logos keep their own colors. On a card or a
+row they are grey when the desktop is down (paused, stopped, unavailable, being
+deleted). No emoji as an icon.
 
 ## Motion & Micro-interaction
 
@@ -393,7 +393,8 @@ Motion shows where something comes from, and where it goes back to.
 - **Going into a page:** it slides a few pixels from the right; going back
   slides the other way.
 - Only what moves is animated. No entrance effect on load, no decoration loop.
-- Animate `transform` and `opacity`, never the size of a desktop.
+- Animate `transform` and `opacity`, never the size of a desktop. A
+  gauge or the session menu handle may change size.
 - With `prefers-reduced-motion`, nothing moves.
 
 ## Voice & Content Strategy
@@ -412,7 +413,8 @@ French uses "vous".
 
 ## Components
 
-- **Buttons:** one `btn-primary` per view. The others are outlined. In a list of
+- **Buttons:** one `btn-primary` per view. The others are outlined. A page with
+  several forms (Profile) has one per form. In a list of
   workspaces, each card that can be opened at once has its own: opening is
   primary, pausing is outlined, and so is the button of a card that is down.
   `btn-destroy`, filled in red, only confirms the loss of data.
