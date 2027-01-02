@@ -24,6 +24,7 @@ const STAGES: Record<Tone | 'remote', string> = {
   pause: '[--stage:var(--waas-stage-pause)]',
   stop: '[--stage:var(--waas-stage-stop)]',
   error: '[--stage:var(--waas-error-bg)]',
+  neutral: '[--stage:var(--waas-stage-stop)]',
   remote: '[--stage:var(--waas-stage-remote)]',
 };
 

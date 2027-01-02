@@ -151,6 +151,11 @@ it('reads out the count after a choice of the user, not after a refresh', async 
   expect(region).toHaveTextContent('1 event shown');
 });
 
+it('keeps information neutral: blue only means paused', async () => {
+  await open({}, startup);
+  expect(filter(/^Information/).querySelector('span')).toHaveClass('bg-line-strong');
+});
+
 it('copies every event, filtered or not', async () => {
   const user = userEvent.setup();
   await open({}, startup);

@@ -71,7 +71,7 @@ function useObjectName() {
 const SEVERITIES: Record<Severity, [Tone, IconName]> = {
   warning: ['wait', 'alert'],
   success: ['ok', 'check'],
-  info: ['pause', 'info'],
+  info: ['neutral', 'info'],
 };
 const FILTERS = ['all', 'warning', 'success', 'info'] as const;
 
