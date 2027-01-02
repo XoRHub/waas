@@ -8,12 +8,13 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LockMark } from '@/components/Icon';
 import { isFirstInvalid } from '@/lib/invalid';
 
 export interface PanelTab {
   id: string;
   label: string;
-  /** Read-only tab (right absent but a value is stored): 🔒 on the tab,
+  /** Read-only tab (right absent but a value is stored): a lock on the tab,
    *  content rendered as the consumer passed it (disabled fields are the
    *  consumer's job). Dropped entirely under hideLocked. */
   locked?: boolean;
@@ -183,18 +184,11 @@ export function TabbedPanels({
   const activeTab = visible.find((tab) => tab.id === effective);
   // Admin pages never pass locked tabs, so the user's wording is the only
   // one it ever needs.
-  const lock = (
-    <span
-      role="img"
-      className="text-xs"
-      aria-label={t('portal.runtime.locked')}
-      title={t('portal.runtime.locked')}
-    >
-      🔒
-    </span>
-  );
+  const lock = <LockMark label={t('portal.runtime.locked')} />;
   const lockedNote = activeTab?.locked && (
-    <span className="text-xs text-muted">🔒 {t('portal.runtime.locked')}</span>
+    <span className="text-xs text-muted">
+      <LockMark /> {t('portal.runtime.locked')}
+    </span>
   );
 
   const panels = (
@@ -236,7 +230,7 @@ export function TabbedPanels({
               aria-current={tab.id === effective ? 'true' : undefined}
               aria-controls={panelId(tab.id)}
               onClick={() => select(tab.id)}
-              className={`focus-ring flex shrink-0 items-center gap-1.5 border-b-3 px-3 py-2 text-sm font-semibold whitespace-nowrap focus-visible:-outline-offset-2 ${
+              className={`focus-ring flex shrink-0 items-center gap-1.5 border-b-3 px-3 py-2 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 focus-visible:-outline-offset-2 ${
                 tab.id === effective
                   ? 'border-primary text-ink'
                   : `border-transparent text-muted hover:border-line-strong hover:text-ink ${
@@ -251,7 +245,7 @@ export function TabbedPanels({
               {tab.count ? (
                 <>
                   {/* A real space: the accessible name reads "Label 3". */}{' '}
-                  <span className="rounded-full bg-line px-1.5 text-xs text-ink">{tab.count}</span>
+                  <span className="rounded-chip bg-line px-1.5 text-xs text-ink">{tab.count}</span>
                 </>
               ) : null}
               {tab.changed && (

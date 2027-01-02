@@ -36,6 +36,7 @@ import { workspaceSizing } from '@/lib/sizing';
 import { templateIcon } from '@/lib/templates';
 import { GaugeRow, amountGauge, usageGauges } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
+import { protocolLabel } from '@/lib/viewers/registry';
 import type { RetainedVolume, User, Workspace } from '@/types';
 import { ItemStatus, isGone } from './itemPage';
 import { policyPath } from './PolicyPage';
@@ -423,7 +424,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                         <td className="font-mono text-xs break-all">
                           {rw.hostname}:{rw.port}
                         </td>
-                        <td className="uppercase">{rw.protocol}</td>
+                        <td>{protocolLabel(rw.protocol)}</td>
                         <RemoteActivityCells remote={rw} />
                       </tr>
                     ))}

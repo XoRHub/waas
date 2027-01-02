@@ -18,7 +18,7 @@ const PILL = 'chip whitespace-nowrap font-mono font-normal';
 const KIND_STYLE: Record<ContainerKind, string> = {
   sidecar: 'bg-tint text-on-tint',
   init: 'bg-soft text-muted',
-  initRestartable: 'bg-pause-bg text-pause-fg',
+  initRestartable: 'bg-line text-ink',
 };
 const KIND_SUFFIX: Record<ContainerKind, string> = {
   sidecar: '',

@@ -7,7 +7,7 @@ import {
   UserSettingsForm,
   delegatedSettings,
 } from '@/components/ProtocolTabs';
-import { hasNativeConfig } from '@/lib/viewers/registry';
+import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import type { ProtocolMeta } from '@/types';
 
 /** What the section reads of a protocol, a template's or a workspace's. */
@@ -110,7 +110,7 @@ export function ConnectionSection<P extends ConnectionProtocol>({
         // Nothing to choose: said, so that the connection is never a mystery.
         <p className="text-sm text-muted">
           {t('portal.protocol')}:{' '}
-          <span className="font-medium">{protocols[0].name.toUpperCase()}</span>
+          <span className="font-medium">{protocolLabel(protocols[0].name)}</span>
           {protocols[0].port ? (
             <>
               {' '}

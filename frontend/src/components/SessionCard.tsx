@@ -125,7 +125,7 @@ function Protocols({
               key={name}
               aria-pressed={several || undefined}
               bubbleClassName={list ? ROW_BUBBLE : undefined}
-              className={`${badge} focus-ring cursor-help`}
+              className={`${badge} focus-ring cursor-help pointer-coarse:min-h-11`}
               tip={t('portal.experimentalHint')}
             >
               {label}
@@ -148,7 +148,7 @@ function Protocols({
             onClick={() => switchTo(name)}
             title={name === active ? undefined : t('portal.switchProtocolHint')}
             disabled={pending}
-            className={`focus-ring ${
+            className={`focus-ring pointer-coarse:min-h-11 ${
               name === active
                 ? badge
                 : 'chip text-[13px] text-muted hover:bg-soft hover:text-ink disabled:opacity-50'
@@ -337,7 +337,7 @@ export function SessionCard({
         ref={menuButton}
         type="button"
         onClick={() => setMenuOpen((v) => !v)}
-        className="focus-ring flex size-9 items-center justify-center rounded-control text-ink hover:bg-soft"
+        className="focus-ring flex size-9 items-center justify-center rounded-control pointer-coarse:size-11 text-ink hover:bg-soft"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         aria-label={t('portal.cardMenu', { name: target.displayName })}

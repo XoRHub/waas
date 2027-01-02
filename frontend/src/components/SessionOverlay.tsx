@@ -33,7 +33,7 @@ import { paramsFor } from '@/components/ParamField';
 import type { SessionTarget } from '@/lib/target';
 import type { DesktopPaneHandle } from '@/components/DesktopPane';
 import { menu, nativeMenu, type MenuSection } from '@/lib/viewers/menu';
-import { viewerFor } from '@/lib/viewers/registry';
+import { protocolLabel } from '@/lib/viewers/registry';
 import type { RemoteWorkspace, SessionCapabilities } from '@/types';
 
 /**
@@ -418,7 +418,7 @@ export function SessionOverlay({
         }`}
       >
         <span
-          className={`border border-glass bg-frame opacity-80 transition-[width,height] group-hover:bg-accent group-hover:opacity-100 group-focus-visible:bg-accent group-focus-visible:opacity-100 group-focus-visible:outline-2 group-focus-visible:outline-frame motion-reduce:transition-none ${
+          className={`border border-glass bg-frame opacity-80 transition-[width,height] group-hover:bg-glass group-hover:opacity-100 group-focus-visible:bg-glass group-focus-visible:opacity-100 group-focus-visible:outline-2 group-focus-visible:outline-frame motion-reduce:transition-none ${
             top
               ? 'h-1.5 w-full rounded-b-control border-t-0 group-hover:h-2.5 group-focus-visible:h-2.5 pointer-coarse:h-2'
               : 'h-full w-1.5 rounded-l-control border-r-0 group-hover:w-2.5 group-focus-visible:w-2.5 pointer-coarse:w-2'
@@ -441,7 +441,7 @@ export function SessionOverlay({
                 {target.displayName}
               </h2>
               <p className="truncate text-muted">
-                {target.subtitle}, {viewerFor(protocol).nativeClient ?? protocol.toUpperCase()}
+                {target.subtitle}, {protocolLabel(protocol)}
               </p>
             </div>
             {top && <div className="flex gap-2 max-md:order-1 max-md:w-full">{actions}</div>}
@@ -451,7 +451,7 @@ export function SessionOverlay({
               aria-label={t('overlay.pin')}
               title={t('overlay.pin')}
               onClick={() => setPinned(!pinned)}
-              className={`focus-ring rounded-control p-2.5 ${
+              className={`focus-ring rounded-control p-2.5 pointer-coarse:size-11 ${
                 pinned ? 'bg-tint text-on-tint' : 'hover:bg-soft'
               }`}
             >
@@ -462,7 +462,7 @@ export function SessionOverlay({
               aria-label={t('app.close')}
               title={`${t('app.close')} (Esc)`}
               onClick={close}
-              className="focus-ring rounded-control p-2.5 hover:bg-soft"
+              className="focus-ring rounded-control p-2.5 pointer-coarse:size-11 hover:bg-soft"
             >
               <Icon name="close" className="size-4.5" />
             </button>

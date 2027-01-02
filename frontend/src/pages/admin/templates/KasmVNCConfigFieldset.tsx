@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LockMark } from '@/components/Icon';
 import { useTranslation } from 'react-i18next';
 import { useAdminImages, useProtocolMeta } from '@/hooks/useApi';
 import { ParamField, YesNoField } from '@/components/ParamField';
@@ -236,7 +237,7 @@ export function KasmVNCConfigFieldset({
       })}
       <Row name={t('admin.templatesPage.kasmvncPolicyManaged')} help={managedKeys.join(', ')}>
         <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-hint text-muted">
-          🔒 {t('admin.templatesPage.kasmvncPolicyManagedHint')}
+          <LockMark /> {t('admin.templatesPage.kasmvncPolicyManagedHint')}
         </span>
       </Row>
     </div>
@@ -317,7 +318,7 @@ export function KasmVNCConfigFieldset({
                   extra={
                     managed && (
                       <span className="text-xs text-wait-fg">
-                        🔒 {t('admin.templatesPage.kasmvncManaged')}
+                        <LockMark /> {t('admin.templatesPage.kasmvncManaged')}
                       </span>
                     )
                   }

@@ -417,7 +417,7 @@ export function SplitViewPage() {
               {focused && (
                 <span
                   aria-hidden="true"
-                  className="ml-1.5 size-2 shrink-0 rounded-[2px] bg-accent"
+                  className="ml-1.5 size-2 shrink-0 rounded-[2px] bg-focus"
                 />
               )}
               <span

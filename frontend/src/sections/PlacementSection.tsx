@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { LockMark } from '@/components/Icon';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
 import type { OverrideChange, OverrideDraft } from '@/lib/overrideDraft';
 import { FieldGroup } from '@/pages/admin/templates/fields';
@@ -23,7 +24,12 @@ export function PlacementSection({
   const { t } = useTranslation();
   // Said on the half that is closed, when the other one is open.
   const locked = (can: boolean) =>
-    !can && (canSelector || canTolerations) && <>🔒 {t('portal.runtime.locked')}</>;
+    !can &&
+    (canSelector || canTolerations) && (
+      <>
+        <LockMark /> {t('portal.runtime.locked')}
+      </>
+    );
   const patch = (index: number, change: Partial<Toleration>) =>
     onChange((d) => ({
       tolerations: d.tolerations.map((tol, i) => (i === index ? { ...tol, ...change } : tol)),

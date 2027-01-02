@@ -62,6 +62,13 @@ export function renderWithProviders(ui: ReactElement, path: string | string[] = 
   });
 }
 
+/** The tab row as read: each label, `[locked]` after a tab wearing the lock. */
+export const tabTexts = () =>
+  Array.from(
+    document.querySelectorAll('[data-tab]'),
+    (tab) => `${tab.textContent}${tab.querySelector('[role="img"] svg') ? '[locked]' : ''}`,
+  );
+
 /**
  * signIn seeds the auth store the way a real login does. No credential:
  * the session is an httpOnly cookie, so the store only ever holds the

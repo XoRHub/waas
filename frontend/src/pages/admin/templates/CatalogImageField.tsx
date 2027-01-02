@@ -421,7 +421,6 @@ export function CatalogImageField({
               title={t('admin.templatesPage.applyRecommendationHint')}
               className="btn-primary mt-2 inline-flex items-center gap-1 px-2.5 py-1 text-xs"
             >
-              <span aria-hidden="true">✨</span>
               {t('admin.templatesPage.applyRecommendation')}
             </button>
           )}

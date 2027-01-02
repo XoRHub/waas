@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { LockMark } from '@/components/Icon';
 import { YesNoField } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { formatSetting, parseSetting, type SettingKind, type SettingValue } from '@/lib/selkiesEnv';
@@ -280,7 +281,7 @@ export function SelkiesSettingsFieldset({
       />
       <Row name={tr('managed')}>
         <span className="mt-0.5 block rounded-control border border-dashed border-line-strong px-3 py-1.5 text-hint text-muted">
-          <span aria-hidden="true">🔒</span> {tr('managedHint')}
+          <LockMark /> {tr('managedHint')}
         </span>
       </Row>
     </fieldset>

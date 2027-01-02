@@ -3,6 +3,7 @@ import { useUpdateProfile } from '@/hooks/useApi';
 import { allowedParams } from '@/lib/userParams';
 import { useAuthStore } from '@/stores/authStore';
 import type { SessionTarget } from '@/lib/target';
+import { protocolLabel } from '@/lib/viewers/registry';
 
 /**
  * THE protocol-switch logic, shared by the card chips and the in-session
@@ -46,7 +47,7 @@ export function useProtocolSwitch(
     if (next === active || updateProfile.isPending) return;
     if (
       opts?.confirm &&
-      !window.confirm(t('overlay.switchConfirm', { protocol: next.toUpperCase() }))
+      !window.confirm(t('overlay.switchConfirm', { protocol: protocolLabel(next) }))
     ) {
       return;
     }

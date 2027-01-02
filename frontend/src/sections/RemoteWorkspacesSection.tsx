@@ -96,7 +96,7 @@ function RemoteCard({ remote }: { remote: RemoteWorkspace }) {
       ]}
       buttons={
         <>
-          <button type="button" onClick={connect} className="btn-primary flex-1 py-2">
+          <button type="button" onClick={connect} className="btn-outline flex-1 py-2">
             {t('remote.connect')}
           </button>
           {target.capabilities.wake && (

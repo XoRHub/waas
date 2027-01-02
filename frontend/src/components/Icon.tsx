@@ -57,3 +57,15 @@ export function Icon({
     </svg>
   );
 }
+
+/** The lock in a line of text. Give `label` where no words beside it say it. */
+export function LockMark({ label }: { label?: string }) {
+  const icon = <Icon name="lock" className="inline size-3.5 align-text-bottom" />;
+  return label ? (
+    <span role="img" aria-label={label} title={label}>
+      {icon}
+    </span>
+  ) : (
+    icon
+  );
+}

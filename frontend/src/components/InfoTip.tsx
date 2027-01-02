@@ -71,14 +71,14 @@ export function Hint({
 /** A small "?" button carrying a Hint. */
 export function InfoTip({ label, children }: { label: string; children: string }) {
   return (
-    <span className="inline-flex align-middle normal-case tracking-normal">
+    <span className="inline-flex align-middle">
       <Hint
         aria-label={label}
         tip={children}
         // No top: the bubble stays under the button, wherever it sits.
         bubbleClassName="inset-x-0 mt-5"
         // before: an area wide enough to tap around the small circle.
-        className="relative inline-flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-line text-xs font-semibold text-ink before:absolute before:-inset-1.5"
+        className="relative inline-flex h-4 w-4 cursor-help items-center justify-center rounded-chip bg-line text-xs font-semibold text-ink before:absolute before:-inset-1.5 pointer-coarse:before:-inset-3.5"
       >
         ?
       </Hint>

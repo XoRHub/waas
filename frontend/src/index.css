@@ -70,7 +70,7 @@ body {
 }
 /* The transparent border keeps every button the same height in a row. */
 @utility btn {
-  @apply focus-ring rounded-button border border-transparent px-3 py-1.5 text-button disabled:opacity-50;
+  @apply focus-ring rounded-button border border-transparent px-3 py-1.5 text-button disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:content-center;
 }
 @utility btn-primary {
   @apply btn bg-primary text-on-primary hover:bg-primary/90;
@@ -204,7 +204,7 @@ main :has(.fill-page:not([hidden] *)) {
 }
 /* The same in the list: columns on wide screens, stacked below. */
 @utility session-row {
-  @apply grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 lg:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_10.5rem_15rem_2.25rem];
+  @apply grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 lg:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_10.5rem_15rem_auto];
 }
 @utility card-stage {
   background: linear-gradient(160deg, rgb(255 255 255 / 0.55), transparent 70%), var(--stage);

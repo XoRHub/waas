@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { leftTo, poll, renderPage } from '@/test/page';
-import { signIn } from '@/test/render';
+import { signIn, tabTexts } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { Workspace } from '@/types';
 import { WorkspaceSettingsPage } from './WorkspaceSettingsPage';
@@ -86,7 +86,6 @@ const section = async (id: string) => {
   await userEvent.click(document.querySelector<HTMLElement>(`[data-tab="${id}"]`)!);
   return within(document.querySelector<HTMLElement>(`[data-panel="${id}"]`)!);
 };
-const tabs = () => [...document.querySelectorAll('[data-tab]')].map((tab) => tab.textContent);
 const type = (field: HTMLElement, text: string) => userEvent.type(field, text);
 const click = (el: HTMLElement) => userEvent.click(el);
 
@@ -94,7 +93,7 @@ const editEnv = async () =>
   type((await section('env')).getByDisplayValue('http://proxy:3128'), '9');
 const editConnection = async () => {
   await type(await screen.findByRole('spinbutton', { name: /color-depth/i }), '16');
-  await click(screen.getByRole('button', { name: /^ssh/ }));
+  await click(screen.getByRole('button', { name: /^SSH/ }));
   await click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
 };
 const editEverything = async () => {
@@ -151,7 +150,7 @@ describe('what a save of the settings sends', () => {
     ],
   ])('every group changed, for %s', async (_who, allowed, q, user) => {
     await open(workspace(stored), allowed, q, user);
-    expect(tabs()).toEqual([
+    expect(tabTexts()).toEqual([
       'Connection',
       'Resources',
       'Schedule',
@@ -180,13 +179,13 @@ describe('what a save of the settings sends', () => {
   it('only the environment when the policy narrows the template down to it', async () => {
     await open(workspace(stored), ALL, { allowedOverrides: ['env'] });
     // What is stored without the right stays shown, and is not sent.
-    expect(tabs()).toEqual([
+    expect(tabTexts()).toEqual([
       'Connection',
-      'Resources 🔒',
-      'Schedule 🔒',
+      'Resources [locked]',
+      'Schedule [locked]',
       'Environment',
-      'Metadata 🔒',
-      'Node placement 🔒',
+      'Metadata [locked]',
+      'Node placement [locked]',
     ]);
     expect((await section('metadata')).getByDisplayValue('blue')).toBeDisabled();
     expect((await section('placement')).getByDisplayValue('gpu')).toBeDisabled();
@@ -282,13 +281,13 @@ describe('what a save of the settings sends', () => {
     expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull();
     cleanup();
     await open({ ...workspace(stored), templateRef: 'gone' }, ALL);
-    expect(tabs()).toContain('Environment 🔒');
+    expect(tabTexts()).toContain('Environment [locked]');
     expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull();
   });
 
   it('no section, and nothing to send, without a right nor a stored value', async () => {
     await open(workspace(undefined), []);
-    expect(tabs()).toEqual(['Connection']);
+    expect(tabTexts()).toEqual(['Connection']);
     expect(await saved()).toStrictEqual([]);
   });
 
@@ -372,7 +371,7 @@ describe('what a save of the settings sends', () => {
         },
       },
     );
-    await click(screen.getByRole('button', { name: /^ssh/ }));
+    await click(screen.getByRole('button', { name: /^SSH/ }));
     await click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
     expect(await saved()).toStrictEqual([
       [
@@ -399,7 +398,7 @@ describe('what a save of the settings sends', () => {
         preferences: { workspaceSettings: { old: kept, w1: { protocol: 'ssh' } } },
       },
     );
-    await click(screen.getByRole('button', { name: /^vnc/ }));
+    await click(screen.getByRole('button', { name: /^VNC/ }));
     await click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
     expect(await saved()).toStrictEqual([
       [ME, { preferences: { workspaceSettings: { old: kept } } }],

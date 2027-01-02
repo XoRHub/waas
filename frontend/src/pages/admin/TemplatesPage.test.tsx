@@ -255,9 +255,9 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
   it('offers rdp only on a windows template', async () => {
     await renderDialog({ ...withProtocols(), os: 'windows' });
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    expect(screen.getByRole('button', { name: 'rdp' })).toBeInTheDocument();
-    for (const p of ['vnc', 'ssh', 'kasmvnc']) {
-      expect(screen.queryByRole('button', { name: p })).toBeNull();
+    expect(screen.getByRole('button', { name: 'RDP' })).toBeInTheDocument();
+    for (const p of ['VNC', 'SSH', 'KasmVNC']) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${p}`) })).toBeNull();
     }
   });
 
@@ -294,7 +294,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
       screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
     );
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
+    await userEvent.click(screen.getByRole('button', { name: 'RDP' }));
     expect(await savedProtocols()).toEqual([{ name: 'rdp', port: 3389, default: true }]);
   });
 
@@ -337,20 +337,20 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     );
     // The vnc tab survives with its params — the admin removes it
     // knowingly, guided by the warning that names it.
-    expect(screen.getByRole('button', { name: /vnc/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^VNC/ })).toBeInTheDocument();
     expect(
       screen.getByText(/vnc: not supported by the portal on a windows template/),
     ).toBeInTheDocument();
     // The "+" menu already follows the new OS.
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    expect(screen.getByRole('button', { name: 'rdp' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'kasmvnc' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'RDP' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^KasmVNC/ })).toBeNull();
   });
 
   it('leaves an empty home to the server default when kasmvnc is added', async () => {
     await renderDialog(withProtocols());
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: /^kasmvnc/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^KasmVNC/ }));
     // The placeholder follows the default the operator applies to kasmvnc.
     await userEvent.click(screen.getByRole('button', { name: en.admin.templatesPage.tabGeneral }));
     expect(screen.getByPlaceholderText('/home/kasm-user')).toHaveValue('');
@@ -374,7 +374,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
   it('keeps an admin-set home when kasmvnc is added', async () => {
     await renderDialog({ ...withProtocols(), homeVolume: { mountPath: '/home/custom' } });
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: /^kasmvnc/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^KasmVNC/ }));
     await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
@@ -424,7 +424,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     ]);
     await renderDialog(withProtocols());
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
     await save();
     await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
     const calls = apiMock.api.post.mock.calls as unknown as Array<[string, TemplateInput]>;
@@ -438,7 +438,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     ]);
     await renderDialog(withProtocols('vnc'));
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    expect(screen.getByRole('button', { name: /^kasmvnc/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^KasmVNC/ })).toBeInTheDocument();
   });
 
   it('tolerates a pre-upgrade cached registry without the placement fields', async () => {
@@ -456,7 +456,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     );
     await renderDialog(withProtocols());
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
     expect(screen.getByRole('spinbutton', { name: en.admin.templatesPage.port })).toHaveValue(null);
   });
 
@@ -485,7 +485,7 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     await renderDialog(input);
 
     await userEvent.click(
-      await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'KASMVNC')),
+      await screen.findByTitle(en.protocolTabs.remove.replace('{{protocol}}', 'KasmVNC')),
     );
     expect(confirm).toHaveBeenCalled();
     expect(screen.getByText(en.admin.templatesPage.noProtocolsYet)).toBeInTheDocument();
@@ -502,13 +502,13 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     // OS rule allows on linux is addable, kasmvnc included — rdp/ssh
     // stay remote-only.
     await userEvent.click(await screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    for (const p of ['vnc', 'kasmvnc']) {
+    for (const p of ['VNC', 'KasmVNC']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${p}`) })).toBeInTheDocument();
     }
-    for (const p of ['rdp', 'ssh']) {
+    for (const p of ['RDP', 'SSH']) {
       expect(screen.queryByRole('button', { name: p })).toBeNull();
     }
-    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
 
     // The save must not smuggle the removed entry's config along, nor the
     // pre-v1alpha2 top-level field (the server refuses it).
@@ -785,7 +785,7 @@ describe('TemplatesPage container pills', () => {
     expect(pills[0]).not.toHaveAttribute('title');
     expect(pills[0]).toHaveClass('bg-tint');
     expect(pills[1]).toHaveClass('bg-soft');
-    expect(pills[2]).toHaveClass('bg-pause-bg');
+    expect(pills[2]).toHaveClass('bg-line');
     expect(pills[0].firstElementChild).toHaveAttribute(
       'title',
       `${p.sidecarKindSidecar}\nh:1\ncpu 50m · memory 32Mi`,

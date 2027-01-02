@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { address, browserBack, leftTo, poll, portalTab, renderPage, tabName } from '@/test/page';
-import { signIn } from '@/test/render';
+import { signIn, tabTexts } from '@/test/render';
 import en from '@/i18n/locales/en.json';
 import { createApiMock } from '@/test/apiMock';
 import { useToastStore } from '@/stores/toastStore';
@@ -115,7 +115,7 @@ describe('WorkspaceSettingsPage', () => {
       preferences: { workspaceSettings: { w1: { protocol: 'rdp', params } } },
     });
     await show();
-    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^SSH/);
     await save();
 
     await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
@@ -173,7 +173,7 @@ describe('WorkspaceSettingsPage', () => {
         { name: 'ssh', port: 22 },
       ],
     } as Workspace);
-    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^SSH/);
     await save();
 
     await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
@@ -203,7 +203,7 @@ describe('WorkspaceSettingsPage', () => {
     } as Workspace);
 
     expect(await screen.findByText(/x: 1/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
     expect(screen.queryByText(/KasmVNC configuration/)).toBeNull();
   });
 });
@@ -271,11 +271,7 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
     } as Workspace);
 
     await screen.findByRole('button', { name: 'Environment' });
-    expect([...document.querySelectorAll('[data-tab]')].map((tab) => tab.textContent)).toEqual([
-      'Connection',
-      'Environment',
-      'Metadata 🔒',
-    ]);
+    expect(tabTexts()).toEqual(['Connection', 'Environment', 'Metadata [locked]']);
 
     expect(screen.getByRole('button', { name: 'Connection' })).toHaveAttribute(
       'aria-current',
@@ -402,7 +398,7 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
     apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
     signIn({ username: 'marc' });
     await show();
-    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^SSH/);
 
     // What Enter does in a field of the hosting form (implicit submit).
     fireEvent.submit(form());
@@ -438,7 +434,7 @@ describe('WorkspaceSettingsPage — one Save for both parts', () => {
   const env = (value: string) => ({ env: [{ name: 'HTTP_PROXY', value }] });
   const connection = async () => {
     await section('Connection');
-    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^SSH/);
   };
   const refuse = (path: string) =>
     apiMock.api.patch.mockImplementation((called) =>
@@ -761,7 +757,7 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
       await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
       '30',
     );
-    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^SSH/);
     apiMock.api.patch.mockResolvedValueOnce({ data: {} });
     apiMock.api.patch.mockRejectedValueOnce(new Error('down'));
     await save();
@@ -888,7 +884,7 @@ describe('WorkspaceSettingsPage — as a page', () => {
     [
       'a connection change',
       async () => {
-        await userEvent.click(screen.getByRole('button', { name: /^ssh/ }));
+        await userEvent.click(screen.getByRole('button', { name: /^SSH/ }));
         await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
       },
     ],
@@ -972,7 +968,7 @@ describe('WorkspaceSettingsPage — as a page', () => {
       '/workspaces/w1/settings',
     ]);
     await screen.findByRole('button', { name: 'Save' });
-    await chooseProtocol(/^ssh/);
+    await chooseProtocol(/^SSH/);
     await editEnv();
     await browserBack();
     await userEvent.click(
@@ -983,7 +979,7 @@ describe('WorkspaceSettingsPage — as a page', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Save' }).closest('[inert]')).toBeNull(),
     );
-    expect(screen.getByRole('button', { name: /^vnc/ })).toHaveTextContent('●');
+    expect(screen.getByRole('button', { name: /^VNC/ })).toHaveTextContent('●');
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     expect(screen.queryByDisplayValue(/http:/)).toBeNull();
     await save();

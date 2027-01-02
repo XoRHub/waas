@@ -38,7 +38,9 @@ describe('TabbedPanels', () => {
     ];
     const { unmount } = renderWithProviders(<TabbedPanels tabs={tabs} />);
     const locked = screen.getByRole('button', { name: /Gamma/ });
-    expect(locked.textContent).toContain('🔒');
+    expect(
+      within(locked).getByRole('img', { name: 'not allowed by this template or your policy' }),
+    ).toBeInTheDocument();
     await userEvent.click(locked);
     expect(screen.getByText('gamma')).toBeVisible();
     unmount();

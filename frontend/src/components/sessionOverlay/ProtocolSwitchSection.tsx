@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Section } from '@/components/sessionOverlay/Section';
-import { viewerFor } from '@/lib/viewers/registry';
+import { protocolLabel } from '@/lib/viewers/registry';
 import type { SessionTarget } from '@/lib/target';
 
 // Quick switch, any kind.
@@ -17,9 +17,8 @@ export function ProtocolSwitchSection({
 }) {
   const { t } = useTranslation();
   if (protocols.length < 2) return null;
-  const label = (name: string) => viewerFor(name).nativeClient ?? name.toUpperCase();
   return (
-    <Section icon="swap" title={t('overlay.protocol')} value={label(active)}>
+    <Section icon="swap" title={t('overlay.protocol')} value={protocolLabel(active)}>
       <div className="flex flex-wrap gap-1">
         {protocols.map((p) => (
           <button
@@ -34,7 +33,7 @@ export function ProtocolSwitchSection({
                 : 'bg-soft text-ink hover:bg-tint hover:text-on-tint'
             }`}
           >
-            {label(p.name)}
+            {protocolLabel(p.name)}
           </button>
         ))}
       </div>

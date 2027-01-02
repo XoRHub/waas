@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TabbedPanels } from '@/components/TabbedPanels';
-import { renderWithProviders, signIn } from '@/test/render';
+import { renderWithProviders, signIn, tabTexts } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import type { UpdateOverridesInput } from '@/hooks/useApi';
 import type { Workspace } from '@/types';
@@ -84,7 +84,7 @@ describe('useRuntimeSettings', () => {
     // Only metadata has a stored override: its tab shows, locked; every
     // other group has no right and nothing stored — no tab at all.
     const metaTab = await screen.findByRole('button', { name: /Metadata/ });
-    expect(metaTab.textContent).toContain('🔒');
+    expect(metaTab.querySelector('[role="img"] svg')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Environment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Node placement' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Schedule' })).toBeNull();
@@ -101,10 +101,8 @@ describe('useRuntimeSettings', () => {
     const { unmount } = renderWithProviders(
       <RuntimeForm workspace={workspace(undefined)} onApply={() => {}} />,
     );
-    const entries = () =>
-      Array.from(document.querySelectorAll('[data-tab]'), (button) => button.textContent);
     await waitFor(() =>
-      expect(entries()).toEqual([
+      expect(tabTexts()).toEqual([
         'Resources',
         'Schedule',
         'Environment',
@@ -115,12 +113,12 @@ describe('useRuntimeSettings', () => {
     unmount();
 
     // Only env delegated, a nodeSelector stored: Environment editable,
-    // Node placement greyed + 🔒, every other entry gone.
+    // Node placement greyed + a lock, every other entry gone.
     apiMock.route('/api/v1/workspace-templates', [template(['env'])]);
     renderWithProviders(
       <RuntimeForm workspace={workspace({ nodeSelector: { zone: 'a' } })} onApply={() => {}} />,
     );
-    await waitFor(() => expect(entries()).toEqual(['Environment', 'Node placement 🔒']));
+    await waitFor(() => expect(tabTexts()).toEqual(['Environment', 'Node placement [locked]']));
     // (The stored section was alone, hence active, until the rights
     // loaded: move off it to see its resting look.)
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
@@ -131,14 +129,12 @@ describe('useRuntimeSettings', () => {
   });
 
   it('opens to the owner of the template what its list closes, not what the policy closes', async () => {
-    const entries = () =>
-      Array.from(document.querySelectorAll('[data-tab]'), (button) => button.textContent);
     apiMock.route('/api/v1/workspace-templates', [{ ...template([]), overridesOwner: 'marc' }]);
     const { unmount } = renderWithProviders(
       <RuntimeForm workspace={workspace(undefined)} onApply={() => {}} />,
     );
     await waitFor(() =>
-      expect(entries()).toEqual([
+      expect(tabTexts()).toEqual([
         'Resources',
         'Schedule',
         'Environment',
@@ -150,7 +146,7 @@ describe('useRuntimeSettings', () => {
 
     apiMock.route('/api/v1/me/quota', { policy: 'default', allowedOverrides: ['env'] });
     const onApply = renderForm(workspace(undefined));
-    await waitFor(() => expect(entries()).toEqual(['Environment']));
+    await waitFor(() => expect(tabTexts()).toEqual(['Environment']));
     await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
     await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
     await submit();

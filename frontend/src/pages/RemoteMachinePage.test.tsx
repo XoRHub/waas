@@ -95,8 +95,8 @@ describe('RemoteMachinePage', () => {
     signIn({ username: 'marc' });
     await show(lab);
     await openAdder();
-    expect(screen.getByRole('button', { name: 'vnc' })).toBeInTheDocument();
-    for (const p of ['rdp', 'kasmvnc']) {
+    expect(screen.getByRole('button', { name: 'VNC' })).toBeInTheDocument();
+    for (const p of ['RDP', 'KasmVNC']) {
       expect(screen.queryByRole('button', { name: p })).toBeNull();
     }
   });
@@ -109,7 +109,7 @@ describe('RemoteMachinePage', () => {
     signIn({ username: 'marc' });
     await show(lab);
     await openAdder();
-    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
     expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(5999);
   });
 
@@ -404,9 +404,9 @@ describe('RemoteMachinePage', () => {
     it('counts a default protocol moved and put back as no change', async () => {
       await show({ ...lab, protocols: [...lab.protocols!, { name: 'vnc', port: 5900 }] });
       const isDefault = () => userEvent.click(screen.getByRole('radio', { name: 'default' }));
-      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
       await isDefault();
-      await userEvent.click(screen.getByRole('button', { name: /^ssh/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^SSH/ }));
       await isDefault();
       await browserBack();
       await leftTo('/');
@@ -562,10 +562,10 @@ describe('RemoteMachinePage', () => {
       await userEvent.type(hostField(), 'h');
       // A port missing on a protocol out of sight holds it too, and is shown.
       await openAdder();
-      await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
-      await userEvent.click(screen.getByRole('button', { name: /^ssh/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
+      await userEvent.click(screen.getByRole('button', { name: /^SSH/ }));
       await userEvent.clear(port());
-      await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+      await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
       await submit();
       expect(step()).toBe('Machine');
       expect(port()).toHaveValue(null);
@@ -596,7 +596,7 @@ describe('RemoteMachinePage', () => {
     };
     const addRdp = async () => {
       await openAdder();
-      await userEvent.click(screen.getByRole('button', { name: 'rdp' }));
+      await userEvent.click(screen.getByRole('button', { name: 'RDP' }));
     };
 
     it('requires a login for RDP that may use NLA, whatever changes after that step', async () => {

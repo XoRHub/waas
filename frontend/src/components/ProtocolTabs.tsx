@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '@/components/Icon';
+import { Icon, LockMark } from '@/components/Icon';
 import { ParamField, sectionedParams } from '@/components/ParamField';
 import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
@@ -89,16 +89,12 @@ export function ProtocolTabs({
       allowEmpty,
     });
     if (block === 'locked') {
-      return (
-        <span className="text-xs" title={t('protocolTabs.locked')}>
-          🔒
-        </span>
-      );
+      return <LockMark label={t('protocolTabs.locked')} />;
     }
     const label =
       block === 'last'
         ? t('protocolTabs.lastProtocol')
-        : t('protocolTabs.remove', { protocol: p.toUpperCase() });
+        : t('protocolTabs.remove', { protocol: protocolLabel(p) });
     return (
       <button
         type="button"
@@ -107,11 +103,11 @@ export function ProtocolTabs({
         aria-label={label}
         onClick={() => {
           if (block) return;
-          if (window.confirm(t('protocolTabs.removeConfirm', { protocol: p.toUpperCase() }))) {
+          if (window.confirm(t('protocolTabs.removeConfirm', { protocol: protocolLabel(p) }))) {
             onRemove(p);
           }
         }}
-        className={`-mr-1 rounded px-1 text-xs ${
+        className={`-mr-1 rounded px-1 text-xs pointer-coarse:min-h-11 ${
           block ? 'cursor-not-allowed opacity-30' : 'text-muted hover:bg-error-bg hover:text-danger'
         }`}
       >
@@ -139,9 +135,9 @@ export function ProtocolTabs({
               type="button"
               aria-current={p === active ? 'true' : undefined}
               onClick={() => onSelect(p)}
-              className={`flex items-center gap-1.5 py-1.5 pl-3 uppercase ${remove ? '' : 'pr-3'}`}
+              className={`flex items-center gap-1.5 py-1.5 pl-3 pointer-coarse:min-h-11 ${remove ? '' : 'pr-3'}`}
             >
-              {p}
+              {protocolLabel(p)}
               {badge?.(p)}
             </button>
             {remove}
@@ -153,7 +149,7 @@ export function ProtocolTabs({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="text-sm text-primary-ink hover:underline"
+            className="text-sm text-primary-ink hover:underline pointer-coarse:min-h-11"
           >
             + {t('protocolTabs.add')}
           </button>
@@ -167,9 +163,9 @@ export function ProtocolTabs({
                     setMenuOpen(false);
                     onAdd(p);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-left text-sm uppercase text-ink hover:bg-soft"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-left text-sm text-ink hover:bg-soft pointer-coarse:min-h-11"
                 >
-                  {p}
+                  {protocolLabel(p)}
                   {badge?.(p)}
                 </button>
               ))}

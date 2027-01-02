@@ -133,7 +133,7 @@ export function ImageOptionCard({
             <span
               aria-hidden="true"
               title={description}
-              className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full bg-line text-xs font-semibold text-ink"
+              className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-chip bg-line text-xs font-semibold text-ink"
             >
               ?
             </span>

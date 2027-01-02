@@ -45,7 +45,7 @@ it('creates a machine with all it can hold', async () => {
   type('Host or IP', 'lab.example');
   type(/^MAC address/, ' aa:bb:cc:dd:ee:ff ');
   await userEvent.click(await screen.findByRole('button', { name: /Add a protocol/ }));
-  await click('vnc');
+  await click('VNC');
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Port' }), { target: { value: '5901' } });
   await userEvent.click(screen.getByRole('radio', { name: 'default' }));
   await next();
@@ -145,7 +145,7 @@ const unchanged = {
 const edit = async (change: () => Promise<void>) => {
   apiMock.route('/api/v1/remote-workspaces', [stored]);
   renderPage('/remote/:id/edit', <RemoteMachinePage />, '/remote/r1/edit');
-  await screen.findByRole('button', { name: /^rdp/ });
+  await screen.findByRole('button', { name: /^RDP/ });
   await change();
   await click('Save');
   await waitFor(() => expect(apiMock.api.put).toHaveBeenCalledOnce());
@@ -165,7 +165,7 @@ it('sends what each section changed, and every other value with it', async () =>
     await section('Files');
     type('SFTP password', 'snew');
     await section('Settings');
-    await click(/^rdp/);
+    await click(/^RDP/);
     await userEvent.clear(screen.getByRole('textbox', { name: 'domain' }));
   });
   expect(body).toStrictEqual({
@@ -189,13 +189,13 @@ it('sends what each section changed, and every other value with it', async () =>
 it('sends no port of 0 for a protocol out of sight', async () => {
   apiMock.route('/api/v1/remote-workspaces', [stored]);
   renderPage('/remote/:id/edit', <RemoteMachinePage />, '/remote/r1/edit');
-  await userEvent.click(await screen.findByRole('button', { name: /^vnc/ }));
+  await userEvent.click(await screen.findByRole('button', { name: /^VNC/ }));
   await userEvent.clear(screen.getByRole('spinbutton', { name: 'Port' }));
-  await click(/^rdp/);
+  await click(/^RDP/);
   await section('Credentials');
   await click('Save');
   // Held back, and shown where it is missing.
   expect(apiMock.api.put).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: /^vnc/ })).toHaveAttribute('aria-current', 'true');
+  expect(screen.getByRole('button', { name: /^VNC/ })).toHaveAttribute('aria-current', 'true');
   expect(screen.getByRole('spinbutton', { name: 'Port' })).toHaveValue(null);
 });
