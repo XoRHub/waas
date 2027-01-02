@@ -165,7 +165,7 @@ export function AppearancePreview({
                         <span className="chip bg-ok-bg text-state text-ok-fg">
                           {t('portal.phase.Running')}
                         </span>
-                        <span className="btn-outline block py-2 text-center text-action">
+                        <span className="btn-primary block py-2 text-center text-action">
                           {t('portal.open')}
                         </span>
                       </div>

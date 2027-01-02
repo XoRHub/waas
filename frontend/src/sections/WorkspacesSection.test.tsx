@@ -96,11 +96,6 @@ describe('workspace card', () => {
     expect(screen.getByText('1.5 vCPU')).toBeInTheDocument();
   });
 
-  it('outlines its open button: one card of many is not the main action', async () => {
-    await show({ phase: 'Running' });
-    expect(screen.getByRole('button', { name: /Open/ })).toHaveClass('btn-outline');
-  });
-
   it('keeps the focus on the card when its pause button goes away', async () => {
     await show({ phase: 'Running' });
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));

@@ -412,7 +412,9 @@ French uses "vous".
 
 ## Components
 
-- **Buttons:** one `btn-primary` per view. The others are outlined.
+- **Buttons:** one `btn-primary` per view. The others are outlined. In a list of
+  workspaces, each card that can be opened at once has its own: opening is
+  primary, pausing is outlined, and so is the button of a card that is down.
   `btn-destroy`, filled in red, only confirms the loss of data.
 - **Workspace card:** the drawn screen carries the logo of the application, and
   a tab with the name of its template. Then the name, the description, the
