@@ -15,10 +15,13 @@ it('shows the version the platform reports', async () => {
   expect(await screen.findByText('v0.9.0')).toBeInTheDocument();
 });
 
-it('names the product under a logo that is not its own', async () => {
+it('names the product under a logo that is not its own, whatever the width of that logo', async () => {
   apiMock.route(VERSION, { version: '0.9.0' });
   renderWithProviders(<ProductVersion named />);
-  expect(await screen.findByText('WaaS v0.9.0')).toBeInTheDocument();
+  const version = await screen.findByText('WaaS v0.9.0');
+  // In the flow, for the parent to be as wide: nothing clips it.
+  expect(version).not.toHaveClass('absolute', 'overflow-hidden', 'max-w-full');
+  expect(version).toHaveClass('h-0');
 });
 
 it.each([
