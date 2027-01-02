@@ -8,7 +8,7 @@ import { refreshAgentCookie } from '@/lib/annexCookie';
 // 20 ms binary frames — stereo out of the workspace, mono into it.
 // ponytail: raw PCM; Opus when the ≈1.5 Mbit/s matter.
 
-export const AUDIO_RATE = 48000;
+const AUDIO_RATE = 48000;
 
 /** Interleaved s16le bytes → Float32 in [-1, 1). */
 export function int16ToFloat32(bytes: ArrayBuffer): Float32Array {

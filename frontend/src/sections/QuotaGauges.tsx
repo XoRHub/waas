@@ -99,7 +99,7 @@ const AMOUNTS = {
 type AmountKey = keyof typeof AMOUNTS;
 
 /** A number of things against the most allowed (absent: unlimited). */
-export const countGauge = (label: string, used: number, limit?: number): GaugeProps => ({
+const countGauge = (label: string, used: number, limit?: number): GaugeProps => ({
   label,
   used: String(used),
   limit: limit?.toString(),
