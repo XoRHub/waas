@@ -346,7 +346,7 @@ export function KasmVNCConfigFieldset({
           href="https://kasmweb.com/kasmvnc/docs/latest/configuration.html"
           target="_blank"
           rel="noreferrer"
-          className="text-primary-ink underline"
+          className="focus-ring text-primary-ink underline"
         >
           {t('admin.templatesPage.kasmvncConfigDocLink')}
         </a>
@@ -373,7 +373,7 @@ export function KasmVNCConfigFieldset({
               <button
                 type="button"
                 onClick={() => update((next) => removePath(next, key))}
-                className="rounded border border-wait px-2 py-0.5 hover:bg-wait/30"
+                className="focus-ring rounded-chip border border-wait px-2 py-0.5 hover:bg-wait/30"
               >
                 {t('admin.templatesPage.kasmvncRemove')}
               </button>

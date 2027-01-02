@@ -10,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { LockMark } from '@/components/Icon';
 import { isFirstInvalid } from '@/lib/invalid';
+import { reducedMotion } from '@/lib/openWorkspace';
 
 export interface PanelTab {
   id: string;
@@ -140,14 +141,17 @@ export function TabbedPanels({
   }, [effective]);
 
   const scrollRow = (direction: -1 | 1) =>
-    rowRef.current?.scrollBy?.({ left: direction * 160, behavior: 'smooth' });
+    rowRef.current?.scrollBy?.({
+      left: direction * 160,
+      behavior: reducedMotion() ? 'auto' : 'smooth',
+    });
 
   const edgeIndicator = (side: 'left' | 'right') => (
     <button
       type="button"
       aria-label={t(side === 'left' ? 'tabs.scrollLeft' : 'tabs.scrollRight')}
       onClick={() => scrollRow(side === 'left' ? -1 : 1)}
-      className={`absolute inset-y-0 z-10 flex w-8 items-center text-muted ${
+      className={`focus-ring absolute inset-y-0 z-10 flex w-8 items-center text-muted ${
         side === 'left'
           ? 'left-0 justify-start bg-gradient-to-r'
           : 'right-0 justify-end bg-gradient-to-l'

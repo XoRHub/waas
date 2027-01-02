@@ -241,7 +241,7 @@ export function UsersPage() {
             )}
             {orphans > 0 && (
               <p className="text-sm text-muted">
-                <Link to="/admin" className="underline">
+                <Link to="/admin" className="focus-ring underline">
                   {tp('orphans', { count: orphans })}
                 </Link>
               </p>

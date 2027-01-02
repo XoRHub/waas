@@ -20,7 +20,7 @@ export function OpenChoiceDialog({
       onClose={onClose}
       maxWidth="max-w-sm"
       footer={
-        <button onClick={onClose} className="text-sm text-muted hover:underline">
+        <button onClick={onClose} className="focus-ring text-sm text-muted hover:underline">
           {t('app.cancel')}
         </button>
       }

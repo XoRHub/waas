@@ -113,7 +113,7 @@ export const FoundImages = memo(function FoundImages({
                                 aria-label={t('admin.imagesPage.createFrom', {
                                   name: discoveredTitle(d),
                                 })}
-                                className="mr-1.5 font-bold hover:underline"
+                                className="focus-ring mr-1.5 font-bold hover:underline"
                               >
                                 {discoveredTitle(d)}
                               </SlideLink>

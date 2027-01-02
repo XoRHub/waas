@@ -72,7 +72,7 @@ describe('EnvFieldset suggestions', () => {
     expect(screen.queryByTitle(en.admin.templatesPage.envSuggestionTooltip)).toBeNull();
   });
 
-  it('renders greyed suggestions with name, description, tooltip and hint line', () => {
+  it('renders dashed suggestions with name, description, tooltip and hint line', () => {
     renderWithProviders(
       <EnvFieldset
         env={[]}

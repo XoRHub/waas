@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 // imported, never pasted again.
 export const rowInput = 'field-sm px-2 font-mono';
 export const addButton = 'btn-outline px-2 py-1 text-xs';
-export const removeButton = 'rounded px-2 text-muted hover:bg-soft pointer-coarse:min-h-11';
+export const removeButton =
+  'focus-ring rounded-control px-2 text-muted hover:bg-soft pointer-coarse:min-h-11';
 
 interface Row {
   key: string;

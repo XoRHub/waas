@@ -115,7 +115,7 @@ export function ImageOptionCard({
       aria-selected={!!selected}
       onClick={onSelect}
       title={tooltip}
-      className={`flex w-full items-center gap-2.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
+      className={`focus-ring focus-visible:-outline-offset-2 flex w-full items-center gap-2.5 border-l-2 px-2.5 py-1.5 text-left transition-colors ${
         selected ? 'border-primary bg-soft' : 'border-transparent hover:bg-soft'
       } ${active ? 'bg-soft outline-2 -outline-offset-2 outline-focus' : ''}`}
     >

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
@@ -116,6 +116,8 @@ describe('TabbedPanels', () => {
 });
 
 describe('TabbedPanels — tab row', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('marks the active tab with aria-current', async () => {
     renderWithProviders(<TabbedPanels tabs={twoTabs} />);
     const alpha = screen.getByRole('button', { name: 'Alpha' });
@@ -146,6 +148,18 @@ describe('TabbedPanels — tab row', () => {
     fireEvent.scroll(row);
     expect(screen.getByRole('button', { name: 'More tabs to the left' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More tabs to the right' })).toBeInTheDocument();
+  });
+
+  it('jumps instead of gliding under prefers-reduced-motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    renderWithProviders(<TabbedPanels tabs={twoTabs} />);
+    const row = screen.getByRole('button', { name: 'Alpha' }).parentElement as HTMLElement;
+    row.scrollBy = vi.fn();
+    Object.defineProperty(row, 'scrollWidth', { value: 600, configurable: true });
+    Object.defineProperty(row, 'clientWidth', { value: 200, configurable: true });
+    fireEvent.scroll(row);
+    fireEvent.click(screen.getByRole('button', { name: 'More tabs to the right' }));
+    expect(row.scrollBy).toHaveBeenCalledWith({ left: 160, behavior: 'auto' });
   });
 
   it('scrolls the row horizontally (never scrollIntoView) to reveal the active tab', async () => {

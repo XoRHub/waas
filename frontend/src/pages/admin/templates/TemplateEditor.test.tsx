@@ -147,7 +147,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
     await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
     // A hint without a default never becomes a real row — it shows up
-    // as a greyed suggestion instead (adoption tested separately).
+    // as a dashed suggestion instead (adoption tested separately).
     expect(screen.queryByDisplayValue('WAAS_DESKTOP_PASSWORD')).toBeNull();
     expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
   });

@@ -1,10 +1,12 @@
 import type { NavigateFunction } from 'react-router';
 
+/** No matchMedia (jsdom): motion is allowed. */
+export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 /** Whether a navigation may animate. Feature-detecting here (not only in
  * react-router) also keeps unsupported browsers warning-free. */
 export const canMorph = () =>
-  typeof document.startViewTransition === 'function' &&
-  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  typeof document.startViewTransition === 'function' && !reducedMotion();
 
 // openWorkspace applies the user's tab preference for one workspace; the
 // settings, events and creation pages always open in the same tab.

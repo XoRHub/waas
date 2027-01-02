@@ -52,6 +52,7 @@ export function Hint({
         onFocus={(e) => e.target.matches(':focus-visible') && setOpen(true)}
         onBlur={close}
         {...button}
+        className={`focus-ring ${button.className ?? ''}`}
       >
         {children}
       </button>

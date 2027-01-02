@@ -268,7 +268,7 @@ export function SelkiesSettingsFieldset({
                     href={HARDENING_DOC}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-primary-ink underline"
+                    className="focus-ring text-primary-ink underline"
                   >
                     {tr('hardeningDocLink')}
                   </a>

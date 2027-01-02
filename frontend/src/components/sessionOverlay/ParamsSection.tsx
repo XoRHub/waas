@@ -71,7 +71,7 @@ export function ParamsSection({
           type="button"
           onClick={onApply}
           disabled={!changed || pending}
-          className="btn-primary ml-auto px-4 py-2 text-base"
+          className="btn-outline ml-auto px-4 py-2 text-base"
         >
           {t('overlay.applyReconnect')}
         </button>

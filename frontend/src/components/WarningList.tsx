@@ -20,7 +20,7 @@ export function WarningList({
       <div className="flex items-start justify-between gap-3">
         <p className="font-medium">{title}</p>
         {onClose && (
-          <button type="button" onClick={onClose} className="text-xs underline">
+          <button type="button" onClick={onClose} className="focus-ring text-xs underline">
             {t('app.close')}
           </button>
         )}

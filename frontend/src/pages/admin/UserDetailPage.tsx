@@ -198,7 +198,10 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
             <>
               <section>
                 <h2 className={panelHeading}>{tp('policy')}</h2>
-                <SlideLink to={policyPath(policy.name)} className="font-bold break-words underline">
+                <SlideLink
+                  to={policyPath(policy.name)}
+                  className="focus-ring font-bold break-words underline"
+                >
                   {policy.name}
                 </SlideLink>
                 <p className="break-words text-muted">
@@ -500,7 +503,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                     </ul>
                     <Link
                       to={`/admin/audit?actorId=${encodeURIComponent(user.id)}`}
-                      className="mt-2 inline-block underline underline-offset-4"
+                      className="focus-ring mt-2 inline-block underline underline-offset-4"
                     >
                       {tp('seeAudit')}
                     </Link>

@@ -107,7 +107,7 @@ export function ProtocolTabs({
             onRemove(p);
           }
         }}
-        className={`-mr-1 rounded px-1 text-xs pointer-coarse:min-h-11 ${
+        className={`focus-ring -mr-1 rounded-chip px-1 text-xs pointer-coarse:min-h-11 ${
           block ? 'cursor-not-allowed opacity-30' : 'text-muted hover:bg-error-bg hover:text-danger'
         }`}
       >
@@ -123,7 +123,7 @@ export function ProtocolTabs({
         return (
           <div
             key={p}
-            className={`-mb-px flex items-center gap-1.5 rounded-t-md border-x border-t text-sm font-medium ${
+            className={`-mb-px flex items-center gap-1.5 rounded-t-control border-x border-t text-sm font-medium ${
               remove ? 'pr-3' : ''
             } ${
               p === active
@@ -135,7 +135,7 @@ export function ProtocolTabs({
               type="button"
               aria-current={p === active ? 'true' : undefined}
               onClick={() => onSelect(p)}
-              className={`flex items-center gap-1.5 py-1.5 pl-3 pointer-coarse:min-h-11 ${remove ? '' : 'pr-3'}`}
+              className={`focus-ring flex items-center gap-1.5 py-1.5 pl-3 pointer-coarse:min-h-11 ${remove ? '' : 'pr-3'}`}
             >
               {protocolLabel(p)}
               {badge?.(p)}
@@ -149,7 +149,7 @@ export function ProtocolTabs({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className="text-sm text-primary-ink hover:underline pointer-coarse:min-h-11"
+            className="focus-ring text-sm text-primary-ink hover:underline pointer-coarse:min-h-11"
           >
             + {t('protocolTabs.add')}
           </button>
@@ -163,7 +163,7 @@ export function ProtocolTabs({
                     setMenuOpen(false);
                     onAdd(p);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-left text-sm text-ink hover:bg-soft pointer-coarse:min-h-11"
+                  className="focus-ring flex items-center gap-1.5 px-3 py-1.5 text-left text-sm text-ink hover:bg-soft focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
                 >
                   {protocolLabel(p)}
                   {badge?.(p)}

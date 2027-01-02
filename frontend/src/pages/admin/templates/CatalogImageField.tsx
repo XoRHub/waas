@@ -419,7 +419,7 @@ export function CatalogImageField({
                 onApplyRecommendation(currentRow.recommended!, protocolsOf(currentRow, current!))
               }
               title={t('admin.templatesPage.applyRecommendationHint')}
-              className="btn-primary mt-2 inline-flex items-center gap-1 px-2.5 py-1 text-xs"
+              className="btn-outline mt-2 inline-flex items-center gap-1 px-2.5 py-1 text-xs"
             >
               {t('admin.templatesPage.applyRecommendation')}
             </button>

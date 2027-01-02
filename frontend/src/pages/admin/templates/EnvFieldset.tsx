@@ -12,7 +12,7 @@ export function EnvFieldset({
 }: {
   env: TemplateEnvVar[] | undefined;
   onChange: (env: TemplateEnvVar[]) => void;
-  /** Catalog-recommended vars without a default: rendered greyed and
+  /** Catalog-recommended vars without a default: rendered dashed and
    * inert (never part of the template) until adopted with a click. */
   suggestions?: { name: string; description?: string }[];
   onAdopt?: (name: string) => void;
@@ -53,7 +53,7 @@ export function EnvFieldset({
               ? `${s.description}\n\n${t('admin.templatesPage.envSuggestionTooltip')}`
               : t('admin.templatesPage.envSuggestionTooltip')
           }
-          className="flex w-full flex-col gap-0.5 rounded-control border border-dashed border-line-strong px-2 py-1.5 text-left opacity-50 transition-opacity hover:opacity-100"
+          className="focus-ring flex w-full flex-col gap-0.5 rounded-control border border-dashed border-line-strong px-2 py-1.5 text-left"
         >
           <span className="flex w-full items-center gap-2">
             <span className="min-w-0 truncate font-mono text-xs text-ink">{s.name}</span>
@@ -72,7 +72,7 @@ export function EnvFieldset({
       <button
         type="button"
         onClick={() => onChange([...vars, { name: '', value: '' }])}
-        className="text-sm text-primary-ink hover:underline"
+        className="focus-ring text-sm text-primary-ink hover:underline"
       >
         + {t('admin.templatesPage.addEnv')}
       </button>
@@ -173,7 +173,11 @@ function EnvRow({
           />
         </label>
       )}
-      <button type="button" onClick={onRemove} className="pb-2 text-sm text-danger hover:underline">
+      <button
+        type="button"
+        onClick={onRemove}
+        className="focus-ring pb-2 text-sm text-danger hover:underline"
+      >
         ✕
       </button>
     </div>

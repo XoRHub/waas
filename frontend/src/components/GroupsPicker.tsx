@@ -55,7 +55,7 @@ export function GroupsPicker({
               type="button"
               onMouseDown={keepFocus}
               onClick={() => onChange(toggleGroup(value, g))}
-              className="chip bg-tint text-on-tint hover:bg-tint/80"
+              className="focus-ring chip bg-tint text-on-tint hover:bg-tint/80"
             >
               {g} ✕
             </button>
@@ -70,7 +70,7 @@ export function GroupsPicker({
               type="button"
               onMouseDown={keepFocus}
               onClick={() => onChange(toggleGroup(value, g))}
-              className="chip border border-line-strong text-muted hover:bg-soft"
+              className="focus-ring chip border border-line-strong text-muted hover:bg-soft"
             >
               + {g}
             </button>

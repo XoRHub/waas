@@ -105,6 +105,18 @@ it('creates what the tab shows', async () => {
   expect(screen.getByTestId('path')).toHaveTextContent('/remote/new');
 });
 
+it('does not offer a workspace being deleted as the main action', async () => {
+  apiMock.route('/api/v1/workspaces', [
+    { id: 'gone', name: 'gone', templateRef: 'xfce', phase: 'Terminating' },
+  ]);
+  try {
+    await open(true);
+    expect(await screen.findByRole('button', { name: 'Open desktop' })).toHaveClass('btn-outline');
+  } finally {
+    apiMock.route('/api/v1/workspaces', []);
+  }
+});
+
 it('reuses a retained volume', async () => {
   apiMock.route('/api/v1/volumes', [
     { name: 'home-desk', namespace: 'waas-alice', size: '5Gi', ownerId: 'u1' },

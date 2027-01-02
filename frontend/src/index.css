@@ -24,6 +24,9 @@ body {
   :root {
     accent-color: var(--waas-primary);
   }
+  input:is([type='checkbox'], [type='radio'], [type='range']) {
+    @apply focus-ring;
+  }
   /* Tailwind's default, half the text color, is too faint to read. */
   ::placeholder {
     color: var(--waas-muted);
