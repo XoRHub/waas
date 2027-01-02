@@ -242,7 +242,7 @@ export function KeyRemapEditor({
             onChange({ ...value, [source]: target });
             setSource('');
           }}
-          className="btn-primary w-full px-2 text-xs"
+          className={`${addButton} w-full`}
           title={source ? undefined : t('keyRemap.addFirst')}
         >
           <span aria-hidden>+</span> {t('keyRemap.add')}

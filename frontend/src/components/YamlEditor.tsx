@@ -227,7 +227,7 @@ export function YamlEditor({
   return (
     <div className={fill ? 'flex flex-1 flex-col' : undefined}>
       <div
-        className={`relative overflow-hidden rounded-control border border-line-strong bg-surface font-mono text-xs leading-5 ${fill ? 'flex-1' : ''}`}
+        className={`relative overflow-hidden rounded-control border border-line-strong bg-surface font-mono text-xs leading-5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${fill ? 'flex-1' : ''}`}
         style={{ [fill ? 'minHeight' : 'height']: `${rows * 1.25 + 1.5}rem` }}
       >
         {/* Highlighted mirror (behind the transparent textarea). */}

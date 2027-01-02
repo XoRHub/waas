@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 // imported, never pasted again.
 export const rowInput = 'field-sm px-2 font-mono';
 export const addButton = 'btn-outline px-2 py-1 text-xs';
-export const removeButton = 'rounded px-2 text-muted hover:bg-soft';
+export const removeButton =
+  'focus-ring rounded-control px-2 text-muted hover:bg-soft pointer-coarse:min-h-11';
 
 interface Row {
   key: string;
@@ -45,7 +46,7 @@ export function KeyValueEditor({
 }: {
   value: Record<string, string>;
   onChange: (value: Record<string, string>) => void;
-  /** Renders the rows read-only (the caller shows its own 🔒 marker). */
+  /** Renders the rows read-only (the caller shows its own lock marker). */
   disabled?: boolean;
   keyPlaceholder: string;
   valuePlaceholder: string;

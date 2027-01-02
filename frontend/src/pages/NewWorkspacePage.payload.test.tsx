@@ -86,7 +86,7 @@ const type = (field: HTMLElement, text: string) => userEvent.type(field, text);
 
 const connection = async () => {
   await type(await screen.findByRole('spinbutton', { name: 'Max frames per second' }), '30');
-  await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
   await type(await screen.findByRole('spinbutton', { name: /color-depth/i }), '16');
 };
 const chooseVnc = () =>
@@ -302,7 +302,7 @@ describe('what a creation sends', () => {
     const kept = { protocol: 'vnc' };
     await open({}, {}, { role: 'admin', preferences: { workspaceSettings: { old: kept } } });
     await goTo('Options');
-    await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
     await type(await screen.findByRole('spinbutton', { name: /cursor/i }), '2');
     await sent();
     expect(await profile()).toStrictEqual({

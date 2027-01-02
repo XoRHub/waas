@@ -71,7 +71,7 @@ function useObjectName() {
 const SEVERITIES: Record<Severity, [Tone, IconName]> = {
   warning: ['wait', 'alert'],
   success: ['ok', 'check'],
-  info: ['pause', 'info'],
+  info: ['neutral', 'info'],
 };
 const FILTERS = ['all', 'warning', 'success', 'info'] as const;
 
@@ -351,7 +351,7 @@ function TimelineItem({
         className="absolute top-3 bottom-0 left-3 w-px bg-line-strong group-last:hidden"
       />
       <span
-        className={`relative mt-1 flex size-6.5 shrink-0 items-center justify-center rounded-full ${colors}`}
+        className={`relative mt-1 flex size-6.5 shrink-0 items-center justify-center rounded-chip ${colors}`}
       >
         <Icon name={icon} className="size-4" strokeWidth={2.2} />
         <span className="sr-only">{t(`portal.events.severity.${severity}`)}</span>

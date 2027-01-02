@@ -41,7 +41,7 @@ export function UserMenu() {
     <div className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full outline-offset-2"
+        className="focus-ring flex items-center gap-2 rounded-full"
         aria-haspopup="menu"
         aria-expanded={open}
       >

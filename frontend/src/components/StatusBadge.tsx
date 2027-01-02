@@ -9,6 +9,8 @@ export const TONES = {
   pause: ['bg-pause-bg text-pause-fg', 'bg-pause'],
   stop: ['bg-stop-bg text-stop-fg', 'bg-stop'],
   error: ['bg-error-bg text-error-fg', 'bg-error'],
+  // Not a state: something that only informs.
+  neutral: ['bg-line text-ink', 'bg-line-strong'],
 };
 export type Tone = keyof typeof TONES;
 

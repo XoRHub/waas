@@ -163,9 +163,10 @@ describe('SelkiesSettingsFieldset', () => {
     expect(SELKIES_SETTING_NAMES.filter((n) => managed.includes(n))).toEqual([]);
   });
 
-  it('hides the lock emoji from assistive tech and renders no empty hint', () => {
+  it('hides the lock glyph from assistive tech and renders no empty hint', () => {
     renderWithProviders(<Host />);
-    expect(screen.getByText('🔒')).toHaveAttribute('aria-hidden', 'true');
+    const hint = document.querySelector('span.border-dashed')!;
+    expect(hint.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(within(row(s.managed)).queryByRole('button')).toBeNull();
   });
 });

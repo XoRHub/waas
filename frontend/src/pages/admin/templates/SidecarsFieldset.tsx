@@ -31,7 +31,7 @@ const mark =
   'flex size-7 shrink-0 items-center justify-center rounded-control bg-soft text-sm text-ink';
 const label = 'text-label font-medium text-muted';
 const caption = 'text-label text-muted';
-const link = 'text-sm text-primary-ink hover:underline';
+const link = 'focus-ring text-sm text-primary-ink hover:underline';
 const addButton = 'btn-outline px-3.5 py-2';
 
 type Row = ContainerRow & { open: boolean };
@@ -421,7 +421,7 @@ function ContainerFields({
                 aria-label={t('admin.templatesPage.sidecarRemoveMount', {
                   name: mount.mountPath || mount.name,
                 })}
-                className="pb-2 text-sm text-danger hover:underline"
+                className="focus-ring pb-2 text-sm text-danger hover:underline"
               >
                 ✕
               </button>

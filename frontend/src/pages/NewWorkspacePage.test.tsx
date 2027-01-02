@@ -797,7 +797,7 @@ describe('NewWorkspacePage', () => {
       openPage();
       await pick(/XFCE Desktop/);
       await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
       await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
       await userEvent.type(await screen.findByRole('spinbutton'), '16');
       await create();
@@ -1020,7 +1020,7 @@ describe('NewWorkspacePage', () => {
       openPage();
       await pick(/XFCE Desktop/);
       await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+      await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
       await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
       await create();
 
@@ -1098,7 +1098,7 @@ describe('NewWorkspacePage', () => {
     await goTo('Options');
 
     expect(screen.getByText(/x: 1/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /^vnc/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
     expect(screen.queryByText(/KasmVNC configuration/)).toBeNull();
   });
 });

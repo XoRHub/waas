@@ -100,10 +100,8 @@ export function ProtocolsFieldset({
                 the registry's, so a protocol that graduates loses it. */}
             {protocolMetaOf(meta, p)?.experimental && (
               <>
-                {/* A real space: the accessible name reads "kasmvnc Experimental". */}{' '}
-                <span className={`${AMBER_PILL_CLASS} normal-case`}>
-                  {t('admin.templatesPage.experimental')}
-                </span>
+                {/* A real space: the accessible name reads "KasmVNC Experimental". */}{' '}
+                <span className={AMBER_PILL_CLASS}>{t('admin.templatesPage.experimental')}</span>
               </>
             )}
           </>

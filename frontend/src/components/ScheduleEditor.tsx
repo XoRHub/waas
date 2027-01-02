@@ -90,7 +90,7 @@ export function ScheduleEditor({
 }: {
   value: WorkspaceSchedule | undefined;
   onChange: (schedule: WorkspaceSchedule | undefined) => void;
-  /** Read-only rendering (the caller shows its own 🔒 marker). */
+  /** Read-only rendering (the caller shows its own lock marker). */
   disabled?: boolean;
 }) {
   const { t } = useTranslation();

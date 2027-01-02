@@ -62,7 +62,7 @@ export function ResourcesFieldset({
         {(['requests', 'limits'] as const).map((kind) => (
           // A group per column: its name tells the two cpu / memory apart.
           <div key={kind} role="group" aria-label={kind} className="space-y-2">
-            <p aria-hidden="true" className="text-xs uppercase text-muted">
+            <p aria-hidden="true" className="text-xs capitalize text-muted">
               {kind}
             </p>
             {(['cpu', 'memory'] as const).map((res) => (

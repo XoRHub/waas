@@ -197,7 +197,7 @@ function WorkspaceCard({
               type="button"
               onClick={failed ? showEvents : onOpen}
               disabled={phase === 'Terminating'}
-              className={`${down || failed ? 'btn-outline' : 'btn-primary'} flex-1 py-2`}
+              className={`${down || failed || phase === 'Terminating' ? 'btn-outline' : 'btn-primary'} flex-1 py-2`}
             >
               {openLabel()}
             </button>

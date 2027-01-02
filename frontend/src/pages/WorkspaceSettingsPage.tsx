@@ -28,7 +28,7 @@ import { effectivePhase } from '@/lib/lifecycle';
 import { sameOverride } from '@/lib/overrides';
 import { profileEntry } from '@/lib/sessionParams';
 import { allowedParamsByProtocol } from '@/lib/userParams';
-import { hasNativeConfig } from '@/lib/viewers/registry';
+import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
 import { useAuthStore } from '@/stores/authStore';
 import { toastSuccess } from '@/stores/toastStore';
@@ -360,7 +360,7 @@ function WorkspaceSettings({ workspace, locked }: { workspace: Workspace; locked
                       />
                     ) : (
                       <p className="text-sm text-muted">
-                        {t('portal.protocol')}: {(workspace.protocol || 'vnc').toUpperCase()}
+                        {t('portal.protocol')}: {protocolLabel(workspace.protocol || 'vnc')}
                       </p>
                     )}
                     {nothingEditable && (

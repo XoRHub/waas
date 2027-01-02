@@ -241,7 +241,7 @@ export function TemplateEditor({
   };
 
   // Env hints the catalog recommends WITHOUT a default: offered as
-  // greyed suggestions in EnvFieldset instead of real env rows, so an
+  // dashed suggestions in EnvFieldset instead of real env rows, so an
   // empty var never supersedes the operator's own injection — the
   // admin adopts one explicitly (adoptSuggestion). Transient UI state:
   // never persisted, gone when the page is opened again.

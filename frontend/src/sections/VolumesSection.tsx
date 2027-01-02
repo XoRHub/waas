@@ -115,7 +115,7 @@ function StorageUse() {
   const max = limit == null ? undefined : parseMemory(limit);
   const parts = [
     { key: 'storageWorkspaces', bytes: used - kept, color: 'bg-ok' },
-    { key: 'storageRetained', bytes: kept, color: 'bg-pause' },
+    { key: 'storageRetained', bytes: kept, color: 'bg-line-strong' },
     ...(max === undefined
       ? []
       : [{ key: 'storageFree', bytes: Math.max(max - used, 0), color: 'bg-line' }]),

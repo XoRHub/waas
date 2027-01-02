@@ -43,8 +43,8 @@ describe('ProtocolTabs', () => {
       />,
     );
     expect(container.querySelector('button button')).toBeNull();
-    expect(screen.getByRole('button', { name: 'vnc' })).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('button', { name: 'rdp' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: 'VNC' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: 'RDP' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('button', { name: 'Remove VNC' })).toBeInTheDocument();
   });
 });

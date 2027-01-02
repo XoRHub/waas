@@ -15,6 +15,7 @@ import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { effectivePhase } from '@/lib/lifecycle';
 import { ownerFullLabel, ownerLabel } from '@/lib/owner';
 import { displayMemory, parseMemory, showQuantity } from '@/lib/quantity';
+import { protocolLabel } from '@/lib/viewers/registry';
 import type { RetainedVolume, Workspace } from '@/types';
 import {
   AdminDeleteWorkspaceDialog,
@@ -258,7 +259,7 @@ function RemoteFleet({ query }: { query: ReturnType<typeof useAdminRemoteWorkspa
           <td className="font-mono text-xs">
             {rw.hostname}:{rw.port}
           </td>
-          <td className="uppercase">{rw.protocol}</td>
+          <td>{protocolLabel(rw.protocol)}</td>
           <td className="font-mono text-xs">
             {rw.macAddress || <span className="text-muted">—</span>}
           </td>

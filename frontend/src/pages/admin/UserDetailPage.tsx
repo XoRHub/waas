@@ -36,6 +36,7 @@ import { workspaceSizing } from '@/lib/sizing';
 import { templateIcon } from '@/lib/templates';
 import { GaugeRow, amountGauge, usageGauges } from '@/sections/QuotaGauges';
 import { useAuthStore } from '@/stores/authStore';
+import { protocolLabel } from '@/lib/viewers/registry';
 import type { RetainedVolume, User, Workspace } from '@/types';
 import { ItemStatus, isGone } from './itemPage';
 import { policyPath } from './PolicyPage';
@@ -197,7 +198,10 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
             <>
               <section>
                 <h2 className={panelHeading}>{tp('policy')}</h2>
-                <SlideLink to={policyPath(policy.name)} className="font-bold break-words underline">
+                <SlideLink
+                  to={policyPath(policy.name)}
+                  className="focus-ring font-bold break-words underline"
+                >
                   {policy.name}
                 </SlideLink>
                 <p className="break-words text-muted">
@@ -423,7 +427,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                         <td className="font-mono text-xs break-all">
                           {rw.hostname}:{rw.port}
                         </td>
-                        <td className="uppercase">{rw.protocol}</td>
+                        <td>{protocolLabel(rw.protocol)}</td>
                         <RemoteActivityCells remote={rw} />
                       </tr>
                     ))}
@@ -499,7 +503,7 @@ function Account({ user, onClose }: { user: User; onClose: () => void }) {
                     </ul>
                     <Link
                       to={`/admin/audit?actorId=${encodeURIComponent(user.id)}`}
-                      className="mt-2 inline-block underline underline-offset-4"
+                      className="focus-ring mt-2 inline-block underline underline-offset-4"
                     >
                       {tp('seeAudit')}
                     </Link>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ParamField } from '@/components/ParamField';
 import { Section } from '@/components/sessionOverlay/Section';
 import type { ParamMeta } from '@/types';
+import { protocolLabel } from '@/lib/viewers/registry';
 
 // Reconnect-scoped protocol params.
 export function ParamsSection({
@@ -35,7 +36,7 @@ export function ParamsSection({
   return (
     <Section
       icon="sliders"
-      title={t('overlay.protocolParams', { protocol: protocol.toUpperCase() })}
+      title={t('overlay.protocolParams', { protocol: protocolLabel(protocol) })}
       // Unfolded over a change that is not applied yet.
       open={changed}
       wide
@@ -70,7 +71,7 @@ export function ParamsSection({
           type="button"
           onClick={onApply}
           disabled={!changed || pending}
-          className="btn-primary ml-auto px-4 py-2 text-base"
+          className="btn-outline ml-auto px-4 py-2 text-base"
         >
           {t('overlay.applyReconnect')}
         </button>

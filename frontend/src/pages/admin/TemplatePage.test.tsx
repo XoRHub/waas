@@ -287,7 +287,7 @@ describe('TemplatePage', () => {
     await userEvent.click(continueButton());
     expect(address()).toBe(`${LIST}/new?step=connection`);
     await userEvent.click(screen.getByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
     // Size, Containers, Access, Options, then the check.
     for (let i = 0; i < 5; i++) await userEvent.click(continueButton());
     expect(address()).toBe(`${LIST}/new?step=check`);

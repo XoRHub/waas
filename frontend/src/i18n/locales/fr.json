@@ -915,7 +915,7 @@
       "fromSecret": "depuis un Secret",
       "envSuggestionAdopt": "Ajouter",
       "envSuggestionTooltip": "Suggérée par le catalogue pour les protocoles de ce template. Cliquer pour l'ajouter — une fois ajoutée elle doit être renseignée ; absente, l'opérateur l'injecte au déploiement.",
-      "envSuggestionHint": "Les variables grisées sont des suggestions du catalogue sans valeur par défaut — hors du template tant qu'elles ne sont pas ajoutées.",
+      "envSuggestionHint": "Les variables en pointillés sont des suggestions du catalogue sans valeur par défaut — hors du template tant qu'elles ne sont pas ajoutées.",
       "overrides": "Overrides utilisateur",
       "overridesHint": "Champs que les créateurs de workspace peuvent modifier (les admins peuvent toujours tout modifier).",
       "overridesOwner": "Propriétaire du template (peut tout modifier)",

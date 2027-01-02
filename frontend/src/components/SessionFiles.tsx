@@ -180,7 +180,9 @@ export function SessionFiles({
       <div className="flex flex-wrap items-center gap-1">
         <button
           onClick={() => setDir('')}
-          className={segments.length ? 'hover:underline' : 'font-medium text-ink'}
+          className={
+            segments.length ? 'focus-ring hover:underline' : 'focus-ring font-medium text-ink'
+          }
         >
           {transport.sftp ? '/' : t('overlay.filesHome')}
         </button>
@@ -189,7 +191,11 @@ export function SessionFiles({
             <span className="text-muted">/</span>
             <button
               onClick={() => setDir(segments.slice(0, i + 1).join('/'))}
-              className={i === segments.length - 1 ? 'font-medium text-ink' : 'hover:underline'}
+              className={
+                i === segments.length - 1
+                  ? 'focus-ring font-medium text-ink'
+                  : 'focus-ring hover:underline'
+              }
             >
               {s}
             </button>
@@ -210,7 +216,7 @@ export function SessionFiles({
               {e.dir ? (
                 <button
                   onClick={() => setDir(join(dir, e.name))}
-                  className="truncate text-left hover:underline"
+                  className="focus-ring truncate text-left hover:underline"
                 >
                   <Icon name="folder" className="mr-1.5 inline size-4.5" />
                   {e.name}
@@ -219,7 +225,7 @@ export function SessionFiles({
                 <a
                   href={transport.href(join(dir, e.name))}
                   download={e.name}
-                  className="truncate hover:underline"
+                  className="focus-ring truncate hover:underline"
                 >
                   {e.name}
                 </a>
@@ -231,7 +237,7 @@ export function SessionFiles({
                       transport.download?.(join(dir, e.name), e.name),
                     )
                   }
-                  className="truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  className="focus-ring truncate text-left hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {e.name}
                 </button>

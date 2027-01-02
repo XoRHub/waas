@@ -26,7 +26,7 @@ export function Menu({
 
 // The focus ring sits inside the item: the menu clips what sticks out.
 const ITEM_CLASS =
-  'focus-ring w-full px-4 py-2 text-left text-menu font-medium hover:bg-soft focus-visible:-outline-offset-2';
+  'focus-ring w-full px-4 py-2 text-left text-menu font-medium hover:bg-soft focus-visible:-outline-offset-2 pointer-coarse:min-h-11';
 
 export function MenuItem({
   onClick,
@@ -70,7 +70,7 @@ export function MenuLink({
       target="_blank"
       rel="noreferrer"
       onClick={onClick}
-      className={`flex justify-between gap-2 text-ink ${ITEM_CLASS}`}
+      className={`flex items-center justify-between gap-2 text-ink ${ITEM_CLASS}`}
     >
       {children} <span className="sr-only">{t('app.newTab')}</span>
       <span aria-hidden="true">↗</span>

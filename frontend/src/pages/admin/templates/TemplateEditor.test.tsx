@@ -147,7 +147,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
     await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
     // A hint without a default never becomes a real row — it shows up
-    // as a greyed suggestion instead (adoption tested separately).
+    // as a dashed suggestion instead (adoption tested separately).
     expect(screen.queryByDisplayValue('WAAS_DESKTOP_PASSWORD')).toBeNull();
     expect(screen.getByRole('button', { name: /WAAS_DESKTOP_PASSWORD/ })).toBeInTheDocument();
   });
@@ -168,9 +168,9 @@ describe('TemplateEditor — apply catalog recommendation', () => {
     // is: only the vnc tab appears (rdp dropped by the OS rule, kasmvnc
     // by exclusivity), active with its registry default port.
     await openProtocolsTab();
-    expect(screen.getByRole('button', { name: /vnc/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /rdp/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^VNC/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /RDP/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /KasmVNC/ })).toBeNull();
     expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
 
     // rdp never made it onto the template: its hint never lands anywhere.
@@ -226,8 +226,8 @@ describe('TemplateEditor — apply catalog recommendation', () => {
     );
 
     await openProtocolsTab();
-    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^VNC/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /KasmVNC/ })).toBeNull();
   });
 
   it('still fills the protocols and the env of a template left without protocols', async () => {
@@ -248,7 +248,7 @@ describe('TemplateEditor — apply catalog recommendation', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
     await openProtocolsTab();
-    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^VNC/ })).toBeInTheDocument();
     expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
     await openSection(en.admin.templatesPage.tabAdvanced);
     expect(screen.getByDisplayValue('WAAS_VNC_RESOLUTION')).toBeInTheDocument();
@@ -268,8 +268,8 @@ describe('TemplateEditor — apply catalog recommendation', () => {
 
     // The protocol list is not touched: no kasmvnc/rdp tab was added.
     await openProtocolsTab();
-    expect(screen.queryByRole('button', { name: /kasmvnc/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /rdp/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /KasmVNC/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /RDP/ })).toBeNull();
 
     // rdp-only hints are filtered out entirely (row or suggestion).
     await openSection(en.admin.templatesPage.tabAdvanced);
@@ -430,8 +430,8 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
   };
   const imageInput = () => screen.getByRole('combobox', { name: en.admin.templatesPage.image });
   const expectKasmvncOnly = () => {
-    expect(screen.getByRole('button', { name: /kasmvnc/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^vnc/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^KasmVNC/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^VNC/ })).toBeNull();
     expect(screen.getByDisplayValue('6901')).toBeInTheDocument();
   };
 
@@ -500,7 +500,7 @@ describe('TemplateEditor — protocol prefill on catalog pick', () => {
       screen.getByRole('button', { name: en.admin.templatesPage.applyRecommendation }),
     );
     await openProtocolsTab();
-    expect(screen.getByRole('button', { name: /^vnc/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^VNC/ })).toBeInTheDocument();
     expect(screen.getByDisplayValue('5901')).toBeInTheDocument();
   });
 
@@ -928,7 +928,7 @@ describe('TemplateEditor — a new template, step by step', () => {
     at('connection');
     expect(screen.getByRole('alert')).toHaveTextContent(tp.protocolRequired);
     await userEvent.click(screen.getByRole('button', { name: `+ ${en.protocolTabs.add}` }));
-    await userEvent.click(screen.getByRole('button', { name: 'vnc' }));
+    await userEvent.click(screen.getByRole('button', { name: 'VNC' }));
     expect(screen.queryByRole('alert')).toBeNull();
     await next();
     at('size');

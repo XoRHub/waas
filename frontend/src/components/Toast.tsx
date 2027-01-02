@@ -64,7 +64,7 @@ export function Toast() {
               type="button"
               onClick={dismiss}
               aria-label={t('app.close')}
-              className="-my-1 rounded px-1 text-lg leading-none hover:bg-surface/20"
+              className="focus-ring focus-visible:outline-current -my-1 rounded-chip px-1 text-lg leading-none hover:bg-surface/20"
             >
               ×
             </button>
