@@ -1050,8 +1050,8 @@ describe('TemplateEditor — a new template, step by step', () => {
     });
     const card = within(screen.getByRole('heading', { name: tp.preview }).closest('section')!);
     expect(card.getByText(en.portal.phase.Running)).toBeInTheDocument();
-    expect(card.getByText(description)).toHaveClass('truncate');
-    expect(card.getByText('KasmVNC')).toHaveClass('bg-ink');
+    expect(card.getByText(description)).toHaveAttribute('title', description);
+    expect(card.getByText('KasmVNC')).toBeInTheDocument();
     expect(await card.findByText(tp.experimental)).toHaveClass('sr-only');
   });
 

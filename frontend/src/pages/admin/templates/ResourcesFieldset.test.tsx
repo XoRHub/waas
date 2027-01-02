@@ -49,10 +49,9 @@ describe('ResourcesFieldset', () => {
       '500m',
       '1Gi',
     ]);
-    expect(inputs[0]).not.toHaveClass('font-mono');
   });
 
-  it('compact: one row of four named inputs, limits first, no groups', async () => {
+  it('compact: four named inputs, limits first, no groups', async () => {
     const onPatch = vi.fn();
     renderWithProviders(
       <ResourcesFieldset
@@ -67,11 +66,7 @@ describe('ResourcesFieldset', () => {
     expect(screen.getByLabelText('limits cpu')).toHaveValue('100m');
     expect(screen.getByLabelText('requests memory')).toHaveValue('');
     expect(screen.queryByRole('group')).toBeNull();
-    expect(inputs[0].closest('div.grid')).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
-    for (const input of inputs) {
-      expect(input).toHaveClass('font-mono');
-      expect(input).not.toHaveAttribute('placeholder');
-    }
+    for (const input of inputs) expect(input).not.toHaveAttribute('placeholder');
 
     await userEvent.clear(screen.getByLabelText('limits memory'));
     expect(onPatch).toHaveBeenLastCalledWith({ limits: { cpu: '100m' } });

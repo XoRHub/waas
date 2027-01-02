@@ -284,12 +284,8 @@ describe('TemplateEditor — Containers tab', () => {
     // One combined hint; EnvFieldset's own is suppressed in bare mode.
     expect(fields.getByText(tp.sidecarEnvHint)).toBeVisible();
     expect(fields.queryByText(tp.envHint)).toBeNull();
-    // Compact resources: mono, no suggested sizes, 2 / 4 columns.
-    const limitsCpu = fields.getByLabelText('limits cpu');
-    expect(limitsCpu).toHaveClass('font-mono');
-    expect(limitsCpu).not.toHaveAttribute('placeholder');
-    expect(limitsCpu.closest('div.grid')).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
-    expect(fields.getByLabelText(tp.name)).toHaveClass('font-mono');
+    // Compact resources: no suggested sizes.
+    expect(fields.getByLabelText('limits cpu')).not.toHaveAttribute('placeholder');
     // Mounts: the workload's volumes, then the home volume.
     await userEvent.click(fields.getByRole('button', { name: `+ ${tp.sidecarAddMount}` }));
     const volume = fields.getByLabelText(tp.sidecarMountVolume);

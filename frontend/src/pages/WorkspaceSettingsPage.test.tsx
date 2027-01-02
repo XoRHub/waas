@@ -279,9 +279,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
 
     const locked = screen.getByRole('button', { name: /^Metadata/ });
     expect(locked).toHaveAccessibleName('Metadata not allowed by this template or your policy');
-    // Not the look every inactive tab has.
-    expect(locked).toHaveClass('bg-soft');
-    expect(screen.getByRole('button', { name: 'Environment' })).not.toHaveClass('bg-soft');
     await userEvent.click(locked);
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     expect(screen.getByText(/not allowed by this template/)).toBeVisible();

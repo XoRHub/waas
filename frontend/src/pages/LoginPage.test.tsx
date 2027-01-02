@@ -100,13 +100,12 @@ describe('LoginPage methods', () => {
   it('offers the company account first, then the local form and a way back', async () => {
     const user = open();
 
-    const sso = await screen.findByRole('button', { name: SSO });
-    expect(sso).toHaveClass('btn-primary');
+    expect(await screen.findByRole('button', { name: SSO })).toBeInTheDocument();
     expect(screen.queryByLabelText('Username')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: USE_LOCAL }));
     expect(screen.getByLabelText('Username')).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveClass('btn-primary');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: SSO })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: BACK }));

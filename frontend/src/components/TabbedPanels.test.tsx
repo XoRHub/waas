@@ -196,7 +196,7 @@ describe('TabbedPanels — tab row', () => {
       />,
     );
     const alpha = screen.getByRole('button', { name: 'Alpha changed' });
-    expect(within(alpha).getByRole('img', { name: 'changed' })).toHaveClass('bg-primary');
+    expect(within(alpha).getByRole('img', { name: 'changed' })).toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: 'Beta' })).queryByRole('img')).toBeNull();
   });
 

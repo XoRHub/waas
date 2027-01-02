@@ -165,8 +165,7 @@ describe('SelkiesSettingsFieldset', () => {
 
   it('hides the lock glyph from assistive tech and renders no empty hint', () => {
     renderWithProviders(<Host />);
-    const hint = document.querySelector('span.border-dashed')!;
-    expect(hint.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(row(s.managed).querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(within(row(s.managed)).queryByRole('button')).toBeNull();
   });
 });

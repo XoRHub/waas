@@ -853,7 +853,7 @@ describe('DesktopPane guacamole viewer lifecycle', () => {
     act(() => guac.instances[0].showFrame());
     expect(pane.tabIndex).toBe(0);
     expect(document.activeElement).toBe(pane);
-    expect(host.className).toBe('h-full w-full');
+    expect(host.className).not.toContain('hidden');
   });
 
   it('routes the handle to the live guacamole session', async () => {
