@@ -73,6 +73,7 @@ refactor!: split waas-images/ out into its own repository
 | Test tiers: unit / envtest / smoke, what belongs where | `docs/testing.md` |
 | Architecture decisions already made | `docs/adr/` |
 | Contributor workflow, DCO | `CONTRIBUTING.md` |
+| Brand, colors, type, motion, wording: read it before any change people see, and in code it is `frontend/src/tokens.css` that decides | `DESIGN.md` |
 | User/admin documentation (install, configuration, concepts, guides, troubleshooting) | lives only in the `XoRHub/website` repo (`docs/`), published at https://xorhub.github.io/website/ |
 
 ## Definition of done
