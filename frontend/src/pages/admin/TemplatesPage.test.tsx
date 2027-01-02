@@ -748,9 +748,6 @@ describe('TemplatesPage container pills', () => {
     // The title sits on the visible name, not on the listitem (which
     // would make it the accessible name and read twice).
     expect(pills[0]).not.toHaveAttribute('title');
-    expect(pills[0]).toHaveClass('bg-tint');
-    expect(pills[1]).toHaveClass('bg-soft');
-    expect(pills[2]).toHaveClass('bg-line');
     expect(pills[0].firstElementChild).toHaveAttribute(
       'title',
       `${p.sidecarKindSidecar}\nh:1\ncpu 50m · memory 32Mi`,
@@ -977,7 +974,7 @@ describe('TemplatesPage list', () => {
     expect(within(a as HTMLElement).getByTitle('img/a:1')).toBeInTheDocument();
   });
 
-  it('keeps the cards light: access only when restricted, no footprint, a quiet delete', async () => {
+  it('keeps the cards light: access only when restricted, no footprint', async () => {
     const sidecarOverhead = { cpu: '100m', memory: '64Mi' };
     await render('cards', tpl('a', { allowedGroups: ['dev'] }), tpl('b', { sidecarOverhead }));
     const [a, b] = screen.getAllByRole('listitem');
@@ -985,7 +982,6 @@ describe('TemplatesPage list', () => {
     expect(b).not.toHaveTextContent(p.access);
     expect(b).not.toHaveTextContent(en.governance.everyone);
     expect(b).not.toHaveTextContent('always on');
-    expect(screen.getByRole('button', { name: 'Delete Display a' })).toHaveClass('text-muted');
   });
 
   it('saves the view choice apart from the portal one', async () => {

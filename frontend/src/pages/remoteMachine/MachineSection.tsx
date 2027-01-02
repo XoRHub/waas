@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Field, FIELD_ROW } from '@/pages/admin/templates/fields';
+import { Field, FIELD_ROW } from '@/components/fields';
 import type { RemoteProtocol } from '@/types';
 import { ProtocolPanels } from './ProtocolPanels';
 

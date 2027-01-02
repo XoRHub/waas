@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { OverrideFieldMeta, TemplateInput } from '@/hooks/useApi';
-import { Field } from './fields';
+import { Field } from '@/components/fields';
 
 /**
  * User-override delegation: which fields workspace owners may override,

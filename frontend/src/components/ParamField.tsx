@@ -1,6 +1,6 @@
 import { Fragment, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Row, withStored } from '@/pages/admin/templates/fields';
+import { Row, withStored } from '@/components/fields';
 import type { ParamMeta } from '@/types';
 
 /**

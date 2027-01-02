@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import type { NamespacePlaceholder, TemplateInput } from '@/hooks/useApi';
-import { Field, FieldGroup } from './fields';
+import { Field, FieldGroup } from '@/components/fields';
 
 /** Workload placement: namespace pattern, namespace metadata + cleanup
  * policy. */

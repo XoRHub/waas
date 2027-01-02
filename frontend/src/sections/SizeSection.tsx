@@ -12,7 +12,7 @@ import {
   type SliderBounds,
   type templateSizeIssue,
 } from '@/lib/sizing';
-import { FieldGroup } from '@/pages/admin/templates/fields';
+import { FieldGroup } from '@/components/fields';
 import { QuotaShares } from '@/sections/QuotaGauges';
 import type { CatalogImage, QuotaStatus } from '@/types';
 

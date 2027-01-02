@@ -146,7 +146,7 @@ describe('SplitViewPage keeps surviving panes mounted and in place', () => {
     await split('w2', 'Split right', 'w3');
     const check = watchRemovals();
     const survivors = ['w1', 'w2', 'w3'].map((ws) => screen.getByTestId(ws));
-    const [outer, inner] = document.querySelectorAll('.cursor-col-resize');
+    const [outer, inner] = screen.getAllByRole('separator');
     const drag = (divider: Element, clientX: number) => {
       fireEvent(divider, new MouseEvent('pointerdown', { bubbles: true }));
       fireEvent(divider, new MouseEvent('pointermove', { bubbles: true, clientX }));

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Field } from '@/pages/admin/templates/fields';
+import { Field } from '@/components/fields';
 import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import type { ProtocolMeta, RemoteProtocol } from '@/types';
 import { CredentialField, type CredentialInputs } from './CredentialsSection';

@@ -4,7 +4,7 @@ const SECONDS = { h: 3600, m: 60, s: 1 } as const;
 
 /** A Go duration ("30m", "720h0m0s") in seconds; NaN for what is not one,
  * or is finer than the second. */
-export function durationSeconds(text: string): number {
+function durationSeconds(text: string): number {
   if (!/^(\d+(\.\d+)?[hms])+$/.test(text)) return NaN;
   return [...text.matchAll(/(\d+(?:\.\d+)?)([hms])/g)].reduce(
     (sum, [, amount, unit]) => sum + Number(amount) * SECONDS[unit as keyof typeof SECONDS],

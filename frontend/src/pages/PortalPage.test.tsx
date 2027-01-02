@@ -104,7 +104,9 @@ it('does not offer a workspace being deleted as the main action', async () => {
     { id: 'gone', name: 'gone', templateRef: 'xfce', phase: 'Terminating' },
   ]);
   await open(true);
-  expect(await screen.findByRole('button', { name: 'Open desktop' })).toHaveClass('btn-outline');
+  const button = await screen.findByRole('button', { name: 'Open desktop' });
+  expect(button).toBeDisabled();
+  expect(button).toHaveClass('btn-outline');
 });
 
 it('reuses a retained volume', async () => {

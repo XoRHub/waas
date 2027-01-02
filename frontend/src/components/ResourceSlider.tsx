@@ -1,5 +1,5 @@
 import type { SliderBounds } from '@/lib/sizing';
-import { Field } from '@/pages/admin/templates/fields';
+import { Field } from '@/components/fields';
 
 export function ResourceSlider({
   label,

@@ -7,7 +7,7 @@ import { YamlEditor } from '@/components/YamlEditor';
 import { useEscape } from '@/hooks/useEscape';
 import { hasNativeConfig, protocolLabel } from '@/lib/viewers/registry';
 import { leaves, scalarText, type Tree } from '@/lib/kasmvnc';
-import { SETTING_ROW } from '@/pages/admin/templates/fields';
+import { SETTING_ROW } from '@/components/fields';
 import { parseDocument } from 'yaml';
 import type { ParamMeta, ProtocolMeta } from '@/types';
 

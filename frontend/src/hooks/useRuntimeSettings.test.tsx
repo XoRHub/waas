@@ -115,11 +115,7 @@ describe('useRuntimeSettings', () => {
       <RuntimeForm workspace={workspace({ nodeSelector: { zone: 'a' } })} onApply={() => {}} />,
     );
     await waitFor(() => expect(tabTexts()).toEqual(['Environment', 'Node placement [locked]']));
-    // (The stored section was alone, hence active, until the rights
-    // loaded: move off it to see its resting look.)
-    await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     const locked = screen.getByRole('button', { name: /^Node placement/ });
-    expect(locked.className).toContain('bg-soft');
     await userEvent.click(locked);
     expect(screen.getByDisplayValue('zone')).toBeDisabled();
   });

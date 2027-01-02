@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePageLanguage } from '@/hooks/usePageLanguage';
 import { nextOccurrence, validateCron, validateTimezone } from '@/lib/cron';
-import { Field } from '@/pages/admin/templates/fields';
+import { Field } from '@/components/fields';
 import type { WorkspaceSchedule } from '@/types';
 
 /** One cron per line ↔ string[]; blank lines are dropped. */

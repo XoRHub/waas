@@ -67,8 +67,8 @@ describe('SessionCard description', () => {
     renderCard(target());
     expect(screen.queryByText('Full XFCE desktop.')).toBeNull();
     // Nothing takes its place under the title.
-    expect(screen.getByRole('heading').parentElement!.nextElementSibling).not.toHaveClass(
-      'truncate',
+    expect(screen.getByRole('heading').parentElement!.nextElementSibling).not.toHaveAttribute(
+      'title',
     );
   });
 });

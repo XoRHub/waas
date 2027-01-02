@@ -12,7 +12,7 @@
  */
 
 /** Mirror of Go params.CategorySelectorPrefix. */
-export const CATEGORY_SELECTOR_PREFIX = 'cat:';
+const CATEGORY_SELECTOR_PREFIX = 'cat:';
 
 export function categorySelector(category: string): string {
   return `${CATEGORY_SELECTOR_PREFIX}${category}`;
