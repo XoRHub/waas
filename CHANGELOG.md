@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.10.0](https://github.com/XoRHub/waas/compare/v0.9.0...v0.10.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **operator:** on upgrade, a workspace whose latest schedule edge is 8 to 62 days old may be stopped, open session included, or started at the first reconcile. Review monthly, twice-monthly, quarterly and holiday crons before upgrading.
+
+### Features
+
+* **api-server:** add portalView and sessionMenuSide preferences ([#521](https://github.com/XoRHub/waas/issues/521)) ([b1b91b9](https://github.com/XoRHub/waas/commit/b1b91b963cb9df57137505600aa0b61dba3eec6f))
+* **api-server:** add wallpaper modes and sign-in illustration settings to the branding ([#574](https://github.com/XoRHub/waas/issues/574)) ([b6c0e14](https://github.com/XoRHub/waas/commit/b6c0e14dcc6c48ceac0c53217554960b1792d3c1))
+* **api-server:** expose the platform version on GET /api/v1/meta/version ([#520](https://github.com/XoRHub/waas/issues/520)) ([25761b0](https://github.com/XoRHub/waas/commit/25761b0a0366f5d819e18f4be6be688d89d6f62e))
+* **api-server:** expose winning policy limits on admin usage rows ([#523](https://github.com/XoRHub/waas/issues/523)) ([5f2647c](https://github.com/XoRHub/waas/commit/5f2647c6a410d95516cb7a2a2dbbfc374c3ddb4f))
+* **api-server:** limit and clean user display names ([#553](https://github.com/XoRHub/waas/issues/553)) ([49759c3](https://github.com/XoRHub/waas/commit/49759c353f508385726173f242bb29ce90be1e83))
+* **api-server:** list a user's accessible templates and add their admin page ([#568](https://github.com/XoRHub/waas/issues/568)) ([ea1e83e](https://github.com/XoRHub/waas/commit/ea1e83e118a25fa18a894edf0f10d6e2638d7285))
+* **api-server:** remember the admin templates view and redesign the list ([#554](https://github.com/XoRHub/waas/issues/554)) ([5b1e8b3](https://github.com/XoRHub/waas/commit/5b1e8b368d597a8e80bcda1bb047c5f06ccc4e88))
+* **api-server:** report usage for every user and redesign the users list ([#565](https://github.com/XoRHub/waas/issues/565)) ([434b56b](https://github.com/XoRHub/waas/commit/434b56b7e22e61a2f79a2a5ab23a23a322148599))
+* **api-server:** return the owner display name on admin listings ([#552](https://github.com/XoRHub/waas/issues/552)) ([483ba07](https://github.com/XoRHub/waas/commit/483ba070aa046581f4dcd044a7dc0496b3d9cf82))
+* **api-server:** store and serve the instance appearance ([#550](https://github.com/XoRHub/waas/issues/550)) ([3a9ca61](https://github.com/XoRHub/waas/commit/3a9ca61269daabd4ff29be1df59ca0c19b938141)), refs [#425](https://github.com/XoRHub/waas/issues/425)
+* **frontend:** new UI ([#596](https://github.com/XoRHub/waas/issues/596)) ([da42948](https://github.com/XoRHub/waas/commit/da429485d78a5de5f64c7cb6a58ab0f706381e79)), refs [#425](https://github.com/XoRHub/waas/issues/425)
+
+
+### Bug Fixes
+
+* **api-server:** answer portal requests only for the account it shows ([#579](https://github.com/XoRHub/waas/issues/579)) ([9429350](https://github.com/XoRHub/waas/commit/9429350cb900ed63fe39311e4f1d9b3fade23e85))
+* **api-server:** clear a leftover delete-home stamp on a keep-volume delete ([#538](https://github.com/XoRHub/waas/issues/538)) ([d08c9c6](https://github.com/XoRHub/waas/commit/d08c9c6d25d4c3231f755a12d32e4b4212f9eece)), refs [#536](https://github.com/XoRHub/waas/issues/536)
+* **api-server:** find a person's actions in the audit log ([#569](https://github.com/XoRHub/waas/issues/569)) ([3e4dcc0](https://github.com/XoRHub/waas/commit/3e4dcc0bfd0bd18cae8e4730f9d89b155d3c2e52))
+* **api-server:** keep an empty override allow-list, and write the workspace sections once ([#591](https://github.com/XoRHub/waas/issues/591)) ([3cd8c3f](https://github.com/XoRHub/waas/commit/3cd8c3f6edce3b42535970c86f6bb62c647bca0a))
+* **api-server:** validate account groups and machine names, and detail account changes ([#578](https://github.com/XoRHub/waas/issues/578)) ([62a53ca](https://github.com/XoRHub/waas/commit/62a53ca3f2c47af3ad813886e107b964fd15ec99))
+* **deps:** bump github.com/jackc/pgx/v5 to 5.14.0 to fix a critical-severity vulnerability (CVE-2026-160082) ([#582](https://github.com/XoRHub/waas/issues/582)) ([7f32fa0](https://github.com/XoRHub/waas/commit/7f32fa006d9aa09322c74682433a115df5af5d26))
+* **frontend:** align text sizes on the design and set the protocol sections apart ([#600](https://github.com/XoRHub/waas/issues/600)) ([6220bee](https://github.com/XoRHub/waas/commit/6220beef047a7e304cd0dba7e1201577130ca691))
+* **frontend:** follow the design rules, described in the new DESIGN.md ([#601](https://github.com/XoRHub/waas/issues/601)) ([87a0de7](https://github.com/XoRHub/waas/commit/87a0de78fa956d03364a4e1c4ac3a42d5830d1b5))
+* keep the keyboard on the desktop in use in the split view ([#598](https://github.com/XoRHub/waas/issues/598)) ([612d679](https://github.com/XoRHub/waas/commit/612d679733e384e2daf013d472626e254600a4e3))
+* **operator:** announce the transition that happens, honor monthly schedules ([#522](https://github.com/XoRHub/waas/issues/522)) ([da7e490](https://github.com/XoRHub/waas/commit/da7e490a402bba55b8c3299400755d29182db07f))
+* **operator:** apply the policy when a stopped workspace starts again ([#577](https://github.com/XoRHub/waas/issues/577)) ([8990640](https://github.com/XoRHub/waas/commit/8990640f3ff4d343647b8de0b9ccb57491042301))
+* refuse a template, image or policy save over changes made meanwhile ([#599](https://github.com/XoRHub/waas/issues/599)) ([838fcb4](https://github.com/XoRHub/waas/commit/838fcb44980c6078dcda3dda0013725a7209100b))
+
 ## [0.9.0](https://github.com/XoRHub/waas/compare/v0.8.0...v0.9.0) (2026-12-29)
 
 
