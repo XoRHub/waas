@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.10.0](https://github.com/XoRHub/waas/compare/chart-0.9.0...chart-0.10.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **operator:** on upgrade, a workspace whose latest schedule edge is 8 to 62 days old may be stopped, open session included, or started at the first reconcile. Review monthly, twice-monthly, quarterly and holiday crons before upgrading.
+
+### Features
+
+* **api-server:** expose the platform version on GET /api/v1/meta/version ([#520](https://github.com/XoRHub/waas/issues/520)) ([25761b0](https://github.com/XoRHub/waas/commit/25761b0a0366f5d819e18f4be6be688d89d6f62e))
+* **api-server:** store and serve the instance appearance ([#550](https://github.com/XoRHub/waas/issues/550)) ([3a9ca61](https://github.com/XoRHub/waas/commit/3a9ca61269daabd4ff29be1df59ca0c19b938141)), refs [#425](https://github.com/XoRHub/waas/issues/425)
+* **frontend:** new UI ([#596](https://github.com/XoRHub/waas/issues/596)) ([da42948](https://github.com/XoRHub/waas/commit/da429485d78a5de5f64c7cb6a58ab0f706381e79)), refs [#425](https://github.com/XoRHub/waas/issues/425)
+
+
+### Bug Fixes
+
+* **api-server:** validate account groups and machine names, and detail account changes ([#578](https://github.com/XoRHub/waas/issues/578)) ([62a53ca](https://github.com/XoRHub/waas/commit/62a53ca3f2c47af3ad813886e107b964fd15ec99))
+* **operator:** announce the transition that happens, honor monthly schedules ([#522](https://github.com/XoRHub/waas/issues/522)) ([da7e490](https://github.com/XoRHub/waas/commit/da7e490a402bba55b8c3299400755d29182db07f))
+
+
+### Chores
+
+* **deps:** update bitnami/kubectl:latest docker digest to c6149e8 ([#575](https://github.com/XoRHub/waas/issues/575)) ([a74c365](https://github.com/XoRHub/waas/commit/a74c36587f29b43537c5425caafbf9468b11c2f8))
+* **frontend-next:** build the portal redesign as a second image ([#527](https://github.com/XoRHub/waas/issues/527)) ([224c82f](https://github.com/XoRHub/waas/commit/224c82ffa56a84966a5e9d390dbb8f0897e330bd))
+
 ## [0.9.0](https://github.com/XoRHub/waas/compare/chart-0.8.0...chart-0.9.0) (2026-12-30)
 
 
