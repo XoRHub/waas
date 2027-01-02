@@ -1,20 +1,13 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
-import { renderWithProviders } from '@/test/render';
+import { expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { answered, renderWithProviders } from '@/test/render';
 import { createApiMock } from '@/test/apiMock';
 import { ProductVersion } from './ProductVersion';
 
 const VERSION = '/api/v1/meta/version';
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
-beforeEach(() => {
-  apiMock.api.get.mockClear();
-});
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 it('shows the version the platform reports', async () => {
   apiMock.route(VERSION, { version: '0.9.0' });
@@ -37,7 +30,6 @@ it.each([
 ])('shows nothing when %s', async (_, arrange) => {
   arrange();
   const { container } = renderWithProviders(<ProductVersion />);
-  await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith(VERSION));
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  await answered(apiMock.api.get, VERSION);
   expect(container).toBeEmptyDOMElement();
 });

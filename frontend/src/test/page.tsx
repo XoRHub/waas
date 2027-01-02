@@ -47,4 +47,9 @@ export const browserForward = () =>
   userEvent.click(screen.getByRole('button', { name: 'browser forward' }));
 /** Reads everything again, as an event of the server would. */
 export const poll = () => userEvent.click(screen.getByRole('button', { name: 'poll' }));
+/** A form opened on the cached item is locked until it is read again, then
+ * starts over: what a test does to it before that is lost. jsdom ignores
+ * `inert`. */
+export const unlocked = () =>
+  waitFor(() => expect(document.querySelector('.form-locked')).toBeNull());
 export const leftTo = (path: string) => waitFor(() => expect(address()).toBe(path));

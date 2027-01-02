@@ -10,11 +10,7 @@ import * as sync from './usePreferencesSync';
 import type { User } from '@/types';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const user: User = {
   id: 'u-1',
@@ -33,7 +29,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  apiMock.api.patch.mockReset();
 });
 
 // The sign-out itself belongs to the api layer, which reads the server's

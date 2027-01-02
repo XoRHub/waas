@@ -60,16 +60,14 @@ const apiMock = createApiMock({
   '/api/v1/workspaces': [],
 });
 const tableGet = apiMock.api.get.getMockImplementation()!;
-apiMock.api.get.mockImplementation((path: string) =>
-  path.startsWith('/api/v1/workspaces/namespace-preview')
-    ? Promise.resolve({ data: { namespace: 'waas-marc' } })
-    : tableGet(path),
-);
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+beforeEach(() => {
+  apiMock.api.get.mockImplementation((path: string) =>
+    path.startsWith('/api/v1/workspaces/namespace-preview')
+      ? Promise.resolve({ data: { namespace: 'waas-marc' } })
+      : tableGet(path),
+  );
+});
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
 const open = async (tpl: object, q: object, user: object = {}) => {
@@ -181,9 +179,7 @@ const FULL_PROFILE = {
 
 describe('what a creation sends', () => {
   beforeEach(() => {
-    apiMock.api.post.mockReset();
     apiMock.api.post.mockResolvedValue({ data: { id: 'w9' } });
-    apiMock.api.patch.mockReset();
     apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
   });
 

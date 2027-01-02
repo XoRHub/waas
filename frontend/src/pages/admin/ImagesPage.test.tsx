@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
@@ -46,17 +46,8 @@ const apiMock = createApiMock({
   ],
   '/api/v1/meta/protocols': [{ name: 'kasmvnc', experimental: true }],
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
-beforeEach(() => {
-  apiMock.api.post.mockClear();
-  apiMock.api.put.mockClear();
-  apiMock.api.delete.mockClear();
-});
 afterEach(() => useToastStore.getState().dismiss());
 
 const renderPage = () => {

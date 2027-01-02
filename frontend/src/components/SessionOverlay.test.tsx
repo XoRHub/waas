@@ -40,14 +40,7 @@ const apiMock = createApiMock({
     config: 'desktop:\n  resolution:\n    width: 1280\n',
   },
 });
-vi.mock('@/lib/api', async (importOriginal) => ({
-  // Keep the real exports (DesktopPane does `e instanceof ApiError`) and
-  // only substitute the api client.
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const workspace = (protocol: string): Workspace => ({
   id: 'w1',
@@ -234,9 +227,6 @@ describe('SessionOverlay activity', () => {
 describe('SessionOverlay protocol quick switch', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    // mockReset restores the vi.fn defaults set in createApiMock.
-    apiMock.api.post.mockReset();
-    apiMock.api.patch.mockReset();
   });
 
   // Full chain behind the overlay's protocol buttons, with the REAL
@@ -358,10 +348,6 @@ describe('SessionOverlay protocol quick switch', () => {
 });
 
 describe('SessionOverlay reconnect params', () => {
-  afterEach(() => {
-    apiMock.route('/api/v1/meta/protocols', protocolMeta);
-  });
-
   // The overlay and the workspace settings page read the same profile
   // values, but the dialog also surfaces the template-locked value as the
   // "Default (X)" choice (ProtocolParamsForm placeholders). The overlay
@@ -477,13 +463,6 @@ describe('SessionOverlay reconnect params', () => {
 });
 
 describe('SessionOverlay apply & reconnect', () => {
-  afterEach(() => {
-    apiMock.route('/api/v1/meta/protocols', protocolMeta);
-    apiMock.api.post.mockReset();
-    apiMock.api.patch.mockReset();
-    apiMock.api.put.mockReset();
-  });
-
   const routeAudioParam = (live: string) =>
     apiMock.route('/api/v1/meta/protocols', [
       {
@@ -955,6 +934,7 @@ describe('SessionOverlay kasmvnc audio', () => {
     return (next: Partial<SessionCapabilities>) => rerender(overlay(next));
   };
   afterEach(() => {
+    vi.useRealTimers();
     audioMock.startPlayback.mockReset();
     audioMock.startMicrophone.mockReset();
   });
@@ -997,11 +977,12 @@ describe('SessionOverlay kasmvnc audio', () => {
       },
     );
     await renderAudio({ audioPlayback: true });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await userEvent.click(screen.getByLabelText(/workspace sound/i));
     // Playback waits out a short grace before giving up.
-    expect(
-      await screen.findByText(/audio stream stopped/i, {}, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/audio stream stopped/i)).toBeNull();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await screen.findByText(/audio stream stopped/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/workspace sound/i)).not.toBeChecked();
   });
 
@@ -1153,7 +1134,6 @@ describe('SessionOverlay state across closing the menu', () => {
     await userEvent.click(screen.getByTitle(/session menu/i));
   };
   afterEach(() => {
-    apiMock.route('/api/v1/meta/protocols', protocolMeta);
     audioMock.startPlayback.mockReset();
   });
 
@@ -1336,7 +1316,6 @@ describe('SessionOverlay place and keyboard', () => {
     focusDesktop.mockReset();
     onLeave.mockReset();
     delete (navigator as { clipboard?: unknown }).clipboard;
-    apiMock.api.post.mockReset();
   });
 
   it('sits on the right by default, at the top when the profile says so', async () => {

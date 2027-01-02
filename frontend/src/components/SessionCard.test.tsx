@@ -12,11 +12,7 @@ import type { SessionTarget } from '@/lib/target';
 import { FolderedGrid, SessionCard } from './SessionCard';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const transition = vi.hoisted(() => ({ url: '' }));
 vi.mock('react-router', async (importOriginal) => ({
@@ -27,8 +23,6 @@ vi.mock('react-router', async (importOriginal) => ({
 afterEach(() => {
   transition.url = '';
   vi.restoreAllMocks();
-  apiMock.api.post.mockClear();
-  apiMock.api.patch.mockClear();
 });
 
 const target = (over: Partial<SessionTarget> = {}): SessionTarget => ({

@@ -35,11 +35,7 @@ vi.mock('@/lib/kasmAudio', async (importOriginal) => ({
   ...audioMock,
 }));
 
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const route = vi.hoisted(() => ({ id: 'w1' }));
 
@@ -197,10 +193,6 @@ describe('closed/failed session', () => {
 describe('down workspace', () => {
   const resumePath = '/api/v1/workspaces/w1/resume';
   const paused = { ...workspace, phase: 'Paused', paused: true };
-  afterEach(() => {
-    apiMock.route('/api/v1/workspaces', [workspace]);
-    apiMock.api.post.mockClear();
-  });
 
   it('resumes a workspace that is down when the page opens', async () => {
     apiMock.route('/api/v1/workspaces', [paused]);
@@ -276,7 +268,6 @@ describe('down workspace', () => {
 describe('workspace starting again under the open page', () => {
   afterEach(() => {
     vi.useRealTimers();
-    apiMock.route('/api/v1/workspaces', [workspace]);
   });
   const become = (phase: string) => {
     apiMock.route('/api/v1/workspaces', [{ ...workspace, phase }]);
@@ -312,15 +303,11 @@ describe('failed workspace', () => {
       'Deployment.apps "w1" is invalid: spec.template.spec.containers[0].resources.requests: ' +
       'Invalid value: "8Gi": must be less than or equal to memory limit of 4Gi';
     apiMock.route('/api/v1/workspaces', [{ ...workspace, phase: 'Failed', message }]);
-    try {
-      signIn({ username: 'marc' });
-      renderWithProviders(<ConnectPage />);
+    signIn({ username: 'marc' });
+    renderWithProviders(<ConnectPage />);
 
-      expect(await screen.findByText(message)).toBeVisible();
-      expect(screen.queryByTestId('desktop-pane')).toBeNull();
-    } finally {
-      apiMock.route('/api/v1/workspaces', [workspace]);
-    }
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByTestId('desktop-pane')).toBeNull();
   });
 });
 
@@ -351,7 +338,6 @@ describe('remote Wake-on-LAN', () => {
   afterEach(() => {
     pane.initial = 'connected';
     pane.unreachable = false;
-    apiMock.api.post.mockClear();
   });
 
   it('wakes a machine whose upstream is unreachable, then waits for it to boot', async () => {
@@ -420,7 +406,6 @@ describe('session menu protocol', () => {
       ).toBeInTheDocument();
     } finally {
       pane.protocol = 'vnc';
-      apiMock.route('/api/v1/workspaces', [workspace]);
     }
   });
 });
@@ -456,7 +441,6 @@ describe('session audio across reconnects', () => {
     pane.protocol = 'vnc';
     route.id = 'w1';
     vi.clearAllMocks();
-    apiMock.route('/api/v1/workspaces', [workspace]);
   });
 
   // "Apply and reconnect" and a protocol switch go straight to 'connecting':

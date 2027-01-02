@@ -18,11 +18,7 @@ const workspaces = (phases: Record<string, string> = {}) =>
     paused: phases[id] === 'Paused',
   }));
 const apiMock = createApiMock({ '/api/v1/workspaces': workspaces() });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // Each mount of a pane is a new desktop session.
 const mounts = vi.hoisted(() => [] as string[]);
@@ -402,8 +398,6 @@ describe('SplitViewPage moves its panes', () => {
 
 describe('SplitViewPage panes', () => {
   afterEach(() => {
-    apiMock.route('/api/v1/workspaces', workspaces());
-    apiMock.api.post.mockClear();
     vi.unstubAllGlobals();
   });
   const refresh = (phases: Record<string, string>) => {

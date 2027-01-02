@@ -30,11 +30,7 @@ const apiMock = createApiMock({
   ],
   '/api/v1/catalog': [],
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
 const stored = {
@@ -135,7 +131,6 @@ const PROFILE = profile({ protocol: 'ssh', paramsByProtocol: { vnc: { 'color-dep
 
 describe('what a save of the settings sends', () => {
   beforeEach(() => {
-    apiMock.api.patch.mockReset();
     apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
   });
 

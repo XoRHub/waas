@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { address, browserBack, renderPage, tabName } from '@/test/page';
 import { signIn } from '@/test/render';
-import { createApiMock } from '@/test/apiMock';
+import { createApiMock, refused } from '@/test/apiMock';
 import en from '@/i18n/locales/en.json';
 import { useToastStore } from '@/stores/toastStore';
 import type { Branding } from '@/types';
@@ -41,11 +41,7 @@ const acme = (): Branding => ({
 });
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // The server: it keeps what it is sent, and answers as the API does. `refuse`
 // names the calls it turns down.
@@ -55,18 +51,15 @@ const answer = () => {
   apiMock.route(READ, server);
   return Promise.resolve({ data: server as unknown });
 };
-const refused = (message: string, status = 400) =>
-  Promise.reject(Object.assign(new Error(message), { problem: { status } }));
 
 let lastUrl = 0;
 beforeEach(() => {
   server = acme();
   refuse = () => undefined;
   apiMock.route(READ, server);
-  for (const method of [apiMock.api.get, apiMock.api.put, apiMock.api.delete]) method.mockClear();
   apiMock.api.put.mockImplementation((path, body) => {
     const message = refuse(path);
-    if (message) return refused(message);
+    if (message) return Promise.reject(refused(400, message));
     if (path === SETTINGS) server = { ...(body as Branding), images: server.images };
     else {
       const slot = path.slice(slotPath('').length);
@@ -76,7 +69,7 @@ beforeEach(() => {
   });
   apiMock.api.delete.mockImplementation((path) => {
     const message = refuse(path);
-    if (message) return refused(message, 404);
+    if (message) return Promise.reject(refused(404, message));
     const { [path.slice(slotPath('').length)]: _gone, ...images } = server.images ?? {};
     void _gone;
     server = { ...server, images };
@@ -402,7 +395,7 @@ describe('images', () => {
       screen.getByLabelText(ap.pickImage),
       png('icon.ico', 10, 'image/x-icon'),
     );
-    apiMock.api.put.mockImplementation(() => refused('signed out', 401));
+    apiMock.api.put.mockImplementation(() => Promise.reject(refused(401, 'signed out')));
     await userEvent.click(saveButton());
     await screen.findByText('signed out');
     expect(sent()).toHaveLength(1);

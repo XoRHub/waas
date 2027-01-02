@@ -19,15 +19,10 @@ const apiMock = createApiMock({
   ],
   '/api/v1/me/quota': { features: { remoteWorkspaces: true } },
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   signIn({ username: 'marc' });
 });
 

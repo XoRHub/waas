@@ -11,12 +11,7 @@ import {
 } from './annexCookie';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 /** An unsigned JWT whose payload carries exp (seconds). */
 const jwt = (exp: number) => `h.${btoa(JSON.stringify({ exp })).replace(/=+$/, '')}.s`;
@@ -24,7 +19,6 @@ const jwt = (exp: number) => `h.${btoa(JSON.stringify({ exp })).replace(/=+$/, '
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
-  apiMock.api.post.mockReset();
 });
 
 describe('tokenTTL', () => {

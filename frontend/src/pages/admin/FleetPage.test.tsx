@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders, signIn } from '@/test/render';
@@ -87,14 +87,9 @@ const apiMock = createApiMock({
   '/api/v1/admin/remote-workspaces': remotes,
   '/api/v1/admin/volumes': volumes,
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const signInAdmin = () => signIn({ id: 'admin1', username: 'boss', role: 'admin' });
-beforeEach(() => vi.clearAllMocks());
 
 const rows = () =>
   screen
@@ -157,7 +152,6 @@ describe('admin fleet', () => {
       'alice-axfce',
       'alice-zxfce',
     ]);
-    apiMock.route('/api/v1/admin/workspaces', fleet);
   });
 
   it('searches by name or person', async () => {
@@ -243,7 +237,6 @@ describe('admin fleet', () => {
     await userEvent.clear(screen.getByRole('searchbox'));
     await click('Paused or stopped');
     expect(rows()).toEqual(['alice-onexfce', 'orphanxfce']);
-    apiMock.route('/api/v1/admin/workspaces', fleet);
   });
 
   it('says a refresh failed, rows still shown', async () => {

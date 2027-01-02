@@ -11,12 +11,7 @@ import type { ConnectResult, SessionCapabilities, User } from '@/types';
 import { DesktopPane, type DesktopPaneHandle } from './DesktopPane';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 /** jsdom has no ResizeObserver; the pane never fires it in this test. */
 class FakeResizeObserver {
@@ -159,7 +154,6 @@ afterEach(() => {
   guac.instances.length = 0;
   guac.keyboards.length = 0;
   guac.mice.length = 0;
-  apiMock.api.post.mockClear();
   vi.restoreAllMocks();
 });
 

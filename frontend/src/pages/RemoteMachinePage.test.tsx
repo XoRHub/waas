@@ -11,8 +11,9 @@ import {
   portalTab,
   renderPage,
   tabName,
+  unlocked,
 } from '@/test/page';
-import { signIn } from '@/test/render';
+import { answered, signIn } from '@/test/render';
 import { create, goTo, step, stepButton, stepStates, submit } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import { protocolMeta, servedProtocol } from '@/test/protocolMeta';
@@ -30,11 +31,7 @@ const serveMeta = (meta: () => Promise<{ data: unknown }>) =>
   apiMock.api.get.mockImplementation((path: string) =>
     path === '/api/v1/meta/protocols' ? meta() : table(path),
   );
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
@@ -65,14 +62,6 @@ const signInAs = async (name: string) => {
 };
 
 describe('RemoteMachinePage', () => {
-  beforeEach(() => {
-    // The module-level mock survives across tests; drop recorded calls
-    // (implementations stay).
-    vi.clearAllMocks();
-    apiMock.api.get.mockImplementation(table);
-    apiMock.route('/api/v1/meta/protocols', protocolMeta);
-  });
-
   const lab = {
     id: 'r1',
     name: 'lab',
@@ -144,9 +133,8 @@ describe('RemoteMachinePage', () => {
     await show(lab);
     expect(screen.getByRole('spinbutton', { name: /port/i })).toHaveValue(22);
     // Nothing to add without the remoteAllowed flags.
-    await expect(
-      screen.findByRole('button', { name: /Add a protocol/ }, { timeout: 250 }),
-    ).rejects.toThrow();
+    await answered(apiMock.api.get, '/api/v1/meta/protocols');
+    expect(screen.queryByRole('button', { name: /Add a protocol/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiMock.api.put).toHaveBeenCalled());
   });
@@ -482,8 +470,7 @@ describe('RemoteMachinePage', () => {
         within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
       );
       await waitFor(() => expect(nameField()).toHaveValue('nas'));
-      // Rendered locked from cache until read again; jsdom ignores `inert`.
-      await waitFor(() => expect(nameField().closest('[inert]')).toBeNull());
+      await unlocked();
       expect(screen.getByRole('textbox', { name: 'Host or IP' })).toHaveValue('10.0.0.7');
       expect(screen.getByLabelText('Password')).toHaveValue('');
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -506,16 +493,12 @@ describe('RemoteMachinePage', () => {
         // The server refuses the list too.
         called === '/api/v1/remote-workspaces' ? Promise.reject(new Error('403')) : table(called),
       );
-      try {
-        renderPage(route, <RemoteMachinePage />, path);
-        expect(
-          await screen.findByText('Your policy does not allow remote machines.'),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole('textbox')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-      } finally {
-        apiMock.route(QUOTA, { features: { remoteWorkspaces: true } });
-      }
+      renderPage(route, <RemoteMachinePage />, path);
+      expect(
+        await screen.findByText('Your policy does not allow remote machines.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
     it('does not blame the policy when it could not be read', async () => {

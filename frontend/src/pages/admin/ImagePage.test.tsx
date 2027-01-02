@@ -64,12 +64,7 @@ const apiMock = createApiMock({
   '/api/v1/meta/scaffold/workspaceimage': { scaffold },
   '/api/v1/admin/groups': ['devs', 'ops'],
 });
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const ip = en.admin.imagesPage;
 const LIST = '/admin/images';
@@ -142,8 +137,6 @@ const create = async (step = '') => {
 };
 
 beforeEach(() => {
-  apiMock.api.put.mockClear();
-  apiMock.api.post.mockClear();
   apiMock.route(IMAGES, [rich, single]);
   apiMock.route(TEMPLATES, templates);
   signIn({ username: 'admin', role: 'admin' });
@@ -908,18 +901,14 @@ describe('a new image', () => {
     apiMock.api.get.mockImplementation((path: string) =>
       path === IMAGES ? Promise.reject(new Error('down')) : table(path),
     );
-    try {
-      renderPage(`${LIST}/new`, <ImagePage />, `${LIST}/new`);
-      const retry = await screen.findByRole('button', { name: en.app.retry });
-      expect(screen.getByRole('alert')).toHaveTextContent(en.app.error);
-      expect(screen.queryByRole('button', { name: en.app.create })).toBeNull();
-      expect(screen.queryByRole('button', { name: en.portal.create.continue })).toBeNull();
-      apiMock.api.get.mockImplementation(table);
-      await userEvent.click(retry);
-      expect(await screen.findByRole('button', { name: en.portal.create.continue })).toBeEnabled();
-    } finally {
-      apiMock.api.get.mockImplementation(table);
-    }
+    renderPage(`${LIST}/new`, <ImagePage />, `${LIST}/new`);
+    const retry = await screen.findByRole('button', { name: en.app.retry });
+    expect(screen.getByRole('alert')).toHaveTextContent(en.app.error);
+    expect(screen.queryByRole('button', { name: en.app.create })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.portal.create.continue })).toBeNull();
+    apiMock.api.get.mockImplementation(table);
+    await userEvent.click(retry);
+    expect(await screen.findByRole('button', { name: en.portal.create.continue })).toBeEnabled();
   });
 
   it('starts its YAML from the keys of the scaffold, quiet until typed in', async () => {
@@ -951,16 +940,12 @@ describe('a new image', () => {
     apiMock.api.get.mockImplementation((path: string) =>
       path.includes('scaffold') ? Promise.reject(new Error('down')) : table(path),
     );
-    try {
-      await create();
-      await mode('YAML');
-      expect(parseYamlText(yamlEditor().value)).toEqual({ name: '', enabled: true });
-      // Back in the steps, what the YAML said is in the fields.
-      typeYaml('name: x\ndisplayName: X\nregistry: registry.example\n');
-      await mode(en.admin.editor.modeSteps);
-      expect(field(ip.registry)).toHaveValue('registry.example');
-    } finally {
-      apiMock.api.get.mockImplementation(table);
-    }
+    await create();
+    await mode('YAML');
+    expect(parseYamlText(yamlEditor().value)).toEqual({ name: '', enabled: true });
+    // Back in the steps, what the YAML said is in the fields.
+    typeYaml('name: x\ndisplayName: X\nregistry: registry.example\n');
+    await mode(en.admin.editor.modeSteps);
+    expect(field(ip.registry)).toHaveValue('registry.example');
   });
 });

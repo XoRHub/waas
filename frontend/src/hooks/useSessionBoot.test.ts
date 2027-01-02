@@ -8,12 +8,7 @@ import { useSessionBoot } from './useSessionBoot';
 import type { User } from '@/types';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api')>()),
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const user = { id: 'u-1', username: 'alice', role: 'user' } as User;
 
@@ -28,7 +23,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  apiMock.api.get.mockReset();
 });
 
 it('restores the profile when the cookie is still good', async () => {

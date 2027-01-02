@@ -14,11 +14,7 @@ import { useToastStore } from '@/stores/toastStore';
 import { TemplateEditor } from './TemplateEditor';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const catalogs: CatalogImage[] = [
   {

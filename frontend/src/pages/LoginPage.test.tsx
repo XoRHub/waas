@@ -3,17 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
-import { createApiMock } from '@/test/apiMock';
+import { createApiMock, refused } from '@/test/apiMock';
 import type { AuthProviders } from '@/types';
 import { useAuthStore } from '@/stores/authStore';
 import { LoginPage } from './LoginPage';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 const router = vi.hoisted(() => ({ navigate: vi.fn(), state: null as unknown }));
 vi.mock('react-router', async (importOriginal) => {
   const original = await importOriginal<typeof import('react-router')>();
@@ -42,14 +38,12 @@ function open(overrides: Partial<AuthProviders> = {}) {
 afterEach(() => {
   router.state = null;
   router.navigate.mockClear();
-  apiMock.api.post.mockReset();
   useAuthStore.setState({ signedOutReason: null });
 });
 
 describe('LoginPage appearance', () => {
   const BRANDING = '/api/v1/branding/public';
   const login = { layout: 'split', title: '', subtitle: '' };
-  afterEach(() => apiMock.route(BRANDING, { login }));
 
   it('keeps its own texts and layout without one', async () => {
     apiMock.route(BRANDING, { login });
@@ -194,7 +188,7 @@ describe('LoginPage local form', () => {
 
   it('forgets the password and its error when switching method', async () => {
     const user = open();
-    apiMock.api.post.mockRejectedValueOnce({ problem: { status: 401 } });
+    apiMock.api.post.mockRejectedValueOnce(refused(401));
     await user.click(await screen.findByRole('button', { name: USE_LOCAL }));
     await submit(user);
     await screen.findByRole('alert');
@@ -216,8 +210,8 @@ describe('LoginPage local form', () => {
   });
 
   it.each([
-    ['bad credentials', { problem: { status: 401 } }, /Check your username and password/],
-    ['a rate limit', { problem: { status: 429 } }, /not possible right now/],
+    ['bad credentials', refused(401), /Check your username and password/],
+    ['a rate limit', refused(429), /not possible right now/],
     ['an unreachable server', new TypeError('Failed to fetch'), /not possible right now/],
   ])('names %s, until the user types', async (_, error, message) => {
     const user = open({ oidc: NO_SSO });

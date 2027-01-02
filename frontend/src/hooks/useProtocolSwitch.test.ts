@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, type ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createApiMock } from '@/test/apiMock';
@@ -10,11 +10,7 @@ import type { User, WorkspaceConnectionPrefs } from '@/types';
 import { useProtocolSwitch } from './useProtocolSwitch';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const target = {
   id: 'w1',
@@ -37,10 +33,6 @@ const renderSwitch = (saved: WorkspaceConnectionPrefs | undefined, live?: string
 const patchedSettings = () =>
   (apiMock.api.patch.mock.calls[0][1] as { preferences: User['preferences'] }).preferences!
     .workspaceSettings!.w1;
-
-afterEach(() => {
-  apiMock.api.patch.mockClear();
-});
 
 it('without a live session, the stored preference is the active protocol (cards)', () => {
   expect(renderSwitch({ protocol: 'rdp' }).current.active).toBe('rdp');

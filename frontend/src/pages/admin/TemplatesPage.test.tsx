@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
-import { renderWithProviders, signIn } from '@/test/render';
+import { answered, renderWithProviders, signIn } from '@/test/render';
+import { unlocked } from '@/test/page';
 import { StepButtons } from '@/test/steps';
 import { createApiMock } from '@/test/apiMock';
 import type { TemplateInput } from '@/hooks/useApi';
@@ -23,11 +24,7 @@ const apiMock = createApiMock({
   '/api/v1/meta/override-fields': [],
   '/api/v1/meta/placeholders': [],
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 const base = (protocol: string, config?: string): TemplateInput => ({
   name: 'tpl1',
@@ -49,6 +46,12 @@ const renderAdmin = () =>
     </Routes>,
     '/admin/templates',
   );
+/** To the editor of a listed template, once it starts over on a fresh read. */
+const openEditor = async (index = 0) => {
+  await userEvent.click((await screen.findAllByRole('link', { name: /^Edit / }))[index]);
+  await screen.findByRole('button', { name: en.app.save });
+  await unlocked();
+};
 /** Something to save: a stored template left as it is has nothing. */
 const touch = () =>
   userEvent.type(screen.getByLabelText(en.admin.templatesPage.description), 'mine');
@@ -97,18 +100,13 @@ describe('TemplateEditor kasmvnc config field', () => {
   beforeEach(() => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
   });
-  afterEach(() => {
-    apiMock.route('/api/v1/meta/protocols', []);
-  });
 
   it('hides the textarea when no kasmvnc protocol is present', async () => {
     // The field is gated on the async /meta/protocols request: assert the
     // absence once it was made, not right after render.
     await renderDialog(base('vnc'));
-    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
-    await expect(
-      screen.findByText('KasmVNC configuration', {}, { timeout: 250 }),
-    ).rejects.toThrow();
+    await answered(apiMock.api.get, '/api/v1/meta/protocols');
+    expect(screen.queryByText('KasmVNC configuration')).toBeNull();
   });
 
   it('renders the textarea when kasmvnc is in the protocol list', async () => {
@@ -193,10 +191,8 @@ describe('TemplateEditor kasmvnc config field', () => {
       { ...servedProtocol('kasmvnc'), configAllowed: undefined, optionKeys: undefined },
     ]);
     await renderDialog(base('kasmvnc'));
-    await waitFor(() => expect(apiMock.api.get).toHaveBeenCalledWith('/api/v1/meta/protocols'));
-    await expect(
-      screen.findByText('KasmVNC configuration', {}, { timeout: 250 }),
-    ).rejects.toThrow();
+    await answered(apiMock.api.get, '/api/v1/meta/protocols');
+    expect(screen.queryByText('KasmVNC configuration')).toBeNull();
     expect(
       screen.queryByRole('checkbox', {
         name: en.admin.templatesPage.protocolOptions.kasmvnc.showSidebar,
@@ -217,17 +213,11 @@ describe('TemplateEditor kasmvnc config field', () => {
 });
 
 describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)', () => {
-  // These tests need a populated registry; the route is restored to the
-  // file-wide empty default afterwards so the other describes keep
-  // their behavior. The served registry lists all four protocols: ssh
+  // These tests need a populated registry. The served registry lists all four protocols: ssh
   // and rdp stay registered for remote workspaces, the editor is what
   // must keep them off a linux template.
   beforeEach(() => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
-  });
-  afterEach(() => {
-    apiMock.route('/api/v1/meta/protocols', []);
-    apiMock.route('/api/v1/admin/images', []);
   });
 
   const withProtocols = (...names: string[]): TemplateInput => ({
@@ -247,9 +237,8 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
     // linux in-cluster protocols — so no "+" at all, even once the
     // registry query settles.
     await renderDialog(withProtocols('vnc'));
-    await expect(
-      screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }, { timeout: 250 }),
-    ).rejects.toThrow();
+    await answered(apiMock.api.get, '/api/v1/meta/protocols');
+    expect(screen.queryByRole('button', { name: `+ ${en.protocolTabs.add}` })).toBeNull();
   });
 
   it('offers rdp only on a windows template', async () => {
@@ -384,11 +373,9 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
   it('offers no other protocol once kasmvnc is configured', async () => {
     await renderDialog(withProtocols('kasmvnc'));
     // The registry query resolves async: the "+" menu must stay absent
-    // even after it settles, so wait out a findBy instead of asserting
-    // on the initial render only.
-    await expect(
-      screen.findByRole('button', { name: `+ ${en.protocolTabs.add}` }, { timeout: 250 }),
-    ).rejects.toThrow();
+    // even after it settles.
+    await answered(apiMock.api.get, '/api/v1/meta/protocols');
+    expect(screen.queryByRole('button', { name: `+ ${en.protocolTabs.add}` })).toBeNull();
   });
 
   it('keeps the sidebar opt-in when a non-kasmvnc protocol is removed', async () => {
@@ -524,9 +511,6 @@ describe('TemplateEditor protocol picker (OS-bound rule + kasmvnc exclusivity)',
 
 describe('TemplateEditor while the registry is loading or failed', () => {
   const table = apiMock.api.get.getMockImplementation()!;
-  afterEach(() => {
-    apiMock.api.get.mockImplementation(table);
-  });
 
   it.each([
     ['loading', () => new Promise<never>(() => {})],
@@ -547,10 +531,6 @@ describe('TemplateEditor while the registry is loading or failed', () => {
 describe('TemplatesPage edit round-trip', () => {
   beforeEach(() => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
-  });
-  afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
-    apiMock.route('/api/v1/meta/protocols', []);
   });
 
   it('starts a new template without any protocol', async () => {
@@ -589,8 +569,7 @@ describe('TemplatesPage edit round-trip', () => {
     ]);
     signIn({ username: 'admin', role: 'admin' });
     renderAdmin();
-    const edits = () => screen.findAllByRole('link', { name: /^Edit / });
-    await userEvent.click((await edits())[0]);
+    await openEditor();
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
     );
@@ -600,7 +579,7 @@ describe('TemplatesPage edit round-trip', () => {
       }),
     ).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: en.app.cancel }));
-    await userEvent.click((await edits())[1]);
+    await openEditor(1);
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
     );
@@ -616,10 +595,6 @@ describe('TemplatesPage edit round-trip', () => {
 describe('TemplatesPage config round-trip', () => {
   beforeEach(() => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
-  });
-  afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
-    apiMock.route('/api/v1/meta/protocols', []);
   });
 
   it('carries the kasmvnc entry config from the API projection into the editor', async () => {
@@ -638,7 +613,7 @@ describe('TemplatesPage config round-trip', () => {
     ]);
     signIn({ username: 'admin', role: 'admin' });
     renderAdmin();
-    await userEvent.click(await screen.findByRole('link', { name: /^Edit / }));
+    await openEditor();
     await userEvent.click(
       screen.getByRole('button', { name: en.admin.templatesPage.tabConnection }),
     );
@@ -651,10 +626,6 @@ describe('TemplatesPage config round-trip', () => {
 describe('TemplatesPage imageProfile round-trip', () => {
   beforeEach(() => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
-  });
-  afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
-    apiMock.route('/api/v1/meta/protocols', []);
   });
 
   it('saves the stored imageProfile back untouched', async () => {
@@ -673,7 +644,7 @@ describe('TemplatesPage imageProfile round-trip', () => {
     ]);
     signIn({ username: 'admin', role: 'admin' });
     renderAdmin();
-    await userEvent.click(await screen.findByRole('link', { name: /^Edit / }));
+    await openEditor();
     await userEvent.click(
       await screen.findByRole('button', { name: en.admin.templatesPage.tabAdvanced }),
     );
@@ -703,9 +674,6 @@ describe('TemplatesPage sidecars footprint badge', () => {
     image: 'img:1',
     createdAt: '2026-07-10T00:00:00Z',
     sidecarOverhead,
-  });
-  afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
   });
 
   it('shows the server figure in the list, only where there is one', async () => {
@@ -752,9 +720,6 @@ describe('TemplatesPage container pills', () => {
     renderWithProviders(<TemplatesPage />);
     await screen.findByText(`Display ${tpls[0].name}`);
   };
-  afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
-  });
 
   it('shows one pill per container, sidecars first, with the kind in the text', async () => {
     await render(
@@ -930,15 +895,10 @@ describe('TemplatesPage save warnings', () => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
     apiMock.route('/api/v1/workspace-templates', [stored]);
   });
-  afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
-    apiMock.route('/api/v1/meta/protocols', []);
-  });
   const save = async () => {
     signIn({ username: 'admin', role: 'admin' });
     renderAdmin();
-    await userEvent.click(await screen.findByRole('link', { name: /^Edit / }));
-    await screen.findByRole('button', { name: en.app.save });
+    await openEditor();
     await touch();
     await userEvent.click(screen.getByRole('button', { name: en.app.save }));
   };
@@ -994,8 +954,6 @@ describe('TemplatesPage list', () => {
     apiMock.route('/api/v1/meta/protocols', protocolMeta);
   });
   afterEach(() => {
-    apiMock.route('/api/v1/workspace-templates', []);
-    apiMock.route('/api/v1/meta/protocols', []);
     useToastStore.setState(useToastStore.getInitialState());
   });
 

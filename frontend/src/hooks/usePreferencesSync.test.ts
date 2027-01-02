@@ -7,11 +7,7 @@ import { broadcastPreferences, usePreferencesSync } from './usePreferencesSync';
 import type { User } from '@/types';
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 // Minimal in-memory BroadcastChannel (jsdom has none): delivers to every
 // OTHER instance of the same name, like the real one.
@@ -47,7 +43,6 @@ beforeEach(() => {
   FakeChannel.all = [];
   vi.stubGlobal('BroadcastChannel', FakeChannel);
   useAuthStore.setState({ user, ready: true, signedOutReason: null });
-  apiMock.api.get.mockReset();
 });
 afterEach(() => {
   cleanup();

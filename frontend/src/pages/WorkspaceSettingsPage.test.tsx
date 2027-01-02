@@ -2,7 +2,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { address, browserBack, leftTo, poll, portalTab, renderPage, tabName } from '@/test/page';
+import {
+  address,
+  browserBack,
+  leftTo,
+  poll,
+  portalTab,
+  renderPage,
+  tabName,
+  unlocked,
+} from '@/test/page';
 import { signIn, tabTexts } from '@/test/render';
 import en from '@/i18n/locales/en.json';
 import { createApiMock } from '@/test/apiMock';
@@ -23,11 +32,7 @@ const apiMock = createApiMock({
   '/api/v1/catalog': [],
   '/api/v1/me/quota': {},
 });
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
@@ -62,7 +67,6 @@ const patched = () => apiMock.api.patch.mock.calls.map((call) => call[0]);
 const form = () => screen.getByRole('button', { name: 'Save' }).closest('form')!;
 
 beforeEach(() => {
-  apiMock.api.patch.mockReset();
   apiMock.api.patch.mockResolvedValue({ data: { id: 'u1', username: 'marc' } });
 });
 
@@ -108,7 +112,6 @@ describe('WorkspaceSettingsPage', () => {
   });
 
   it('does not save back a protocol the workspace no longer offers', async () => {
-    apiMock.api.patch.mockClear();
     const params = { 'color-depth': '16' };
     signIn({
       username: 'marc',
@@ -131,7 +134,6 @@ describe('WorkspaceSettingsPage', () => {
   });
 
   it('keeps the saved protocol when the workspace lists none', async () => {
-    apiMock.api.patch.mockClear();
     const params = { 'color-depth': '16' };
     signIn({
       username: 'marc',
@@ -159,7 +161,6 @@ describe('WorkspaceSettingsPage', () => {
       { 'enable-audio': 'true', 'color-depth': '16' },
     ],
   ])('saves %s', async (_, resolvedUserParams, want) => {
-    apiMock.api.patch.mockClear();
     signIn({
       username: 'marc',
       preferences: {
@@ -210,7 +211,6 @@ describe('WorkspaceSettingsPage', () => {
 
 describe('WorkspaceSettingsPage — runtime sections', () => {
   it('gates each group on the template ∩ policy rights and PATCHes only the changed fields', async () => {
-    apiMock.api.patch.mockClear();
     signIn({ username: 'marc' });
     await show();
 
@@ -250,7 +250,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
   });
 
   it('closes without a request when nothing changed', async () => {
-    apiMock.api.patch.mockClear();
     signIn({ username: 'marc' });
     await show();
 
@@ -263,7 +262,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
   });
 
   it('one navigation: Connection, the allowed section, a stored-but-forbidden one greyed, the rest absent', async () => {
-    apiMock.api.patch.mockClear();
     signIn({ username: 'marc' });
     await show({
       ...workspace,
@@ -292,7 +290,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
   });
 
   it('an out-of-range connection param never blocks Save from a runtime section', async () => {
-    apiMock.api.patch.mockClear();
     // The Connection controls sit in the runtime <form>: a bounded
     // number field there must not veto the submit: the server judges.
     apiMock.route('/api/v1/meta/protocols', [
@@ -314,32 +311,22 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
       },
       { name: 'ssh', params: [] },
     ]);
-    try {
-      signIn({ username: 'marc' });
-      await show({
-        ...workspace,
-        protocols: [
-          { name: 'vnc', port: 5901, default: true, resolvedUserParams: ['color-depth'] },
-        ],
-      } as Workspace);
-      const depth = await screen.findByRole('spinbutton');
-      await userEvent.type(depth, '99');
-      expect(depth).toBeInvalid();
+    signIn({ username: 'marc' });
+    await show({
+      ...workspace,
+      protocols: [{ name: 'vnc', port: 5901, default: true, resolvedUserParams: ['color-depth'] }],
+    } as Workspace);
+    const depth = await screen.findByRole('spinbutton');
+    await userEvent.type(depth, '99');
+    expect(depth).toBeInvalid();
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
-      await save();
-      await leftTo('/');
-      expect(patched()).toEqual(['/api/v1/me']);
-    } finally {
-      apiMock.route('/api/v1/meta/protocols', [
-        { name: 'vnc', params: [] },
-        { name: 'ssh', params: [] },
-      ]);
-    }
+    await userEvent.click(await screen.findByRole('button', { name: 'Environment' }));
+    await save();
+    await leftTo('/');
+    expect(patched()).toEqual(['/api/v1/me']);
   });
 
   it('a connection param typed then cleared again is no change', async () => {
-    apiMock.api.patch.mockClear();
     apiMock.route('/api/v1/meta/protocols', [
       {
         name: 'vnc',
@@ -356,21 +343,14 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
         ],
       },
     ]);
-    try {
-      signIn({ username: 'marc', role: 'admin' });
-      await show();
-      const depth = await screen.findByRole('spinbutton');
-      await userEvent.type(depth, '16');
-      await userEvent.clear(depth);
-      await save();
-      await leftTo('/');
-      expect(apiMock.api.patch).not.toHaveBeenCalled();
-    } finally {
-      apiMock.route('/api/v1/meta/protocols', [
-        { name: 'vnc', params: [] },
-        { name: 'ssh', params: [] },
-      ]);
-    }
+    signIn({ username: 'marc', role: 'admin' });
+    await show();
+    const depth = await screen.findByRole('spinbutton');
+    await userEvent.type(depth, '16');
+    await userEvent.clear(depth);
+    await save();
+    await leftTo('/');
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
   });
 
   it('falls back to Connection when the active section disappears', async () => {
@@ -393,7 +373,6 @@ describe('WorkspaceSettingsPage — runtime sections', () => {
   });
 
   it('Enter in a Connection control saves the profile once', async () => {
-    apiMock.api.patch.mockClear();
     // A save that stays in flight: a second Enter must not send another.
     apiMock.api.patch.mockImplementationOnce(() => new Promise(() => {}));
     signIn({ username: 'marc' });
@@ -747,7 +726,6 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
   });
 
   it('does not send saved settings again when only the profile is left to save', async () => {
-    apiMock.api.patch.mockClear();
     await open([FPS], { [RESIZE]: 'false' });
     // A second protocol, to have something to save in the profile.
     cleanup();
@@ -779,15 +757,19 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
 
   it('a refused PATCH keeps the profile unsaved', async () => {
     await open([FPS], {});
+    cleanup();
+    const both = kasm([FPS], {});
+    await show({ ...both, protocols: [...both.protocols!, { name: 'ssh', port: 22 }] });
     apiMock.api.patch.mockRejectedValueOnce(new Error('denied by policy'));
     await userEvent.type(
       await screen.findByRole('spinbutton', { name: 'Max frames per second' }),
       '30',
     );
+    await chooseProtocol(/^SSH/);
     await save();
 
     expect(await screen.findByText('denied by policy')).toBeInTheDocument();
-    expect(apiMock.api.patch).toHaveBeenCalledTimes(1);
+    expect(patched()).toEqual(['/api/v1/workspaces/w3/overrides']);
   });
 
   it('a value polled while open is not overwritten by the draft', async () => {
@@ -820,18 +802,13 @@ describe('WorkspaceSettingsPage — delegated KasmVNC settings', () => {
   });
 
   it('offers nothing when nothing is settable', async () => {
-    const templates = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', [{ name: 'xfce' }]);
-    try {
-      await open([], {});
-      await screen.findByText(/delegates no runtime setting/);
-      expect(screen.queryByText('Max frames per second')).toBeNull();
-      await save();
-      await leftTo('/');
-      expect(apiMock.api.patch).not.toHaveBeenCalled();
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', templates.data);
-    }
+    await open([], {});
+    await screen.findByText(/delegates no runtime setting/);
+    expect(screen.queryByText('Max frames per second')).toBeNull();
+    await save();
+    await leftTo('/');
+    expect(apiMock.api.patch).not.toHaveBeenCalled();
   });
 });
 
@@ -947,17 +924,13 @@ describe('WorkspaceSettingsPage — as a page', () => {
     apiMock.api.get.mockImplementation((path) =>
       path === '/api/v1/catalog' ? Promise.reject(new Error('down')) : get(path),
     );
-    try {
-      await show();
-      await editEnv();
-      apiMock.api.get.mockImplementation((path) =>
-        path === '/api/v1/catalog' ? new Promise(() => {}) : get(path),
-      );
-      await poll();
-      expect(screen.getByDisplayValue('http://proxy:31289')).toBeInTheDocument();
-    } finally {
-      apiMock.api.get.mockImplementation(get);
-    }
+    await show();
+    await editEnv();
+    apiMock.api.get.mockImplementation((path) =>
+      path === '/api/v1/catalog' ? new Promise(() => {}) : get(path),
+    );
+    await poll();
+    expect(screen.getByDisplayValue('http://proxy:31289')).toBeInTheDocument();
   });
 
   it('carries nothing over from one workspace to another', async () => {
@@ -975,10 +948,7 @@ describe('WorkspaceSettingsPage — as a page', () => {
       within(await leaveDialog()).getByRole('button', { name: 'Leave the page' }),
     );
     await screen.findByRole('heading', { level: 1, name: 'Settings of “Other box”' });
-    // Rendered locked from cache until read again; jsdom ignores `inert`.
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Save' }).closest('[inert]')).toBeNull(),
-    );
+    await unlocked();
     expect(screen.getByRole('button', { name: /^VNC/ })).toHaveTextContent('●');
     await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
     expect(screen.queryByDisplayValue(/http:/)).toBeNull();

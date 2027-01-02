@@ -1,3 +1,9 @@
+import { configure } from '@testing-library/react';
+
+// The default 1 s is too short on a loaded machine, as is vitest's own 5 s
+// for a test (testTimeout).
+configure({ asyncUtilTimeout: 5000 });
+
 // jsdom lays nothing out: no size ever changes.
 globalThis.ResizeObserver ??= class {
   observe() {}

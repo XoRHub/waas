@@ -51,23 +51,16 @@ const get = (path: string) =>
   path.startsWith('/api/v1/workspaces/namespace-preview')
     ? Promise.resolve({ data: { namespace: 'waas-marc' } })
     : tableGet(path);
-apiMock.api.get.mockImplementation(get);
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+beforeEach(() => {
+  apiMock.api.get.mockImplementation(get);
+});
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} })); // jsdom has no EventSource
 
 const openPage = (search = '') =>
   renderPage('/workspaces/new', <NewWorkspacePage />, `/workspaces/new${search}`);
 describe('NewWorkspacePage', () => {
-  beforeEach(() => {
-    apiMock.api.post.mockClear();
-    apiMock.api.get.mockImplementation(get);
-  });
-
   it('a template without catalog image is not offered', async () => {
     signIn({ username: 'marc' });
     openPage();
@@ -79,13 +72,9 @@ describe('NewWorkspacePage', () => {
 
   it('says so when no template is available', async () => {
     apiMock.route('/api/v1/catalog', []);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      expect(await screen.findByText(/contact your administrator/)).toBeInTheDocument();
-    } finally {
-      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
-    }
+    signIn({ username: 'marc' });
+    openPage();
+    expect(await screen.findByText(/contact your administrator/)).toBeInTheDocument();
   });
 
   it('shows the description, the size and the protocols of a template', async () => {
@@ -173,26 +162,18 @@ describe('NewWorkspacePage', () => {
       'starts a custom size at %s, and sends nothing for the template size',
       async (_what, sizing, cpu, memory) => {
         const form = await open(sizing);
-        try {
-          const [cpuSlider, memorySlider] = await form.sliders();
-          expect(cpuSlider).toHaveAttribute('aria-valuetext', `${displayCpu(cpu)} vCPU`);
-          expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(memory));
-          await pick(/^The template's/);
-          expect(screen.queryByRole('slider')).toBeNull();
-          expect(await form.create()).toBeUndefined();
-        } finally {
-          form.restore();
-        }
+        const [cpuSlider, memorySlider] = await form.sliders();
+        expect(cpuSlider).toHaveAttribute('aria-valuetext', `${displayCpu(cpu)} vCPU`);
+        expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(memory));
+        await pick(/^The template's/);
+        expect(screen.queryByRole('slider')).toBeNull();
+        expect(await form.create()).toBeUndefined();
       },
     );
 
     it('sends nothing for a template that fits, left untouched', async () => {
       const form = await open(sized);
-      try {
-        expect(await form.create()).toBeUndefined();
-      } finally {
-        form.restore();
-      }
+      expect(await form.create()).toBeUndefined();
     });
 
     const template = () => screen.findByRole('radio', { name: /^The template's/ });
@@ -200,30 +181,22 @@ describe('NewWorkspacePage', () => {
       ['it lacks a limit', { limits: { memory: '4Gi' } }, {}, /not set both/],
       ['it is below the image minimum', sized, { min: { cpu: '3' } }, /below the minimum/],
     ])('does not offer the template size when %s', async (_what, sizing, image, reason) => {
-      const form = await open(sizing, {}, image);
-      try {
-        await goTo('Size');
-        expect(await template()).toBeDisabled();
-        expect(await template()).toHaveAccessibleName(reason);
-        expect(screen.getByRole('radio', { name: /^Custom/ })).toBeChecked();
-      } finally {
-        form.restore();
-      }
+      await open(sizing, {}, image);
+      await goTo('Size');
+      expect(await template()).toBeDisabled();
+      expect(await template()).toHaveAccessibleName(reason);
+      expect(screen.getByRole('radio', { name: /^Custom/ })).toBeChecked();
     });
 
     it('offers a template size over a maximum, and a smaller one in its place', async () => {
-      const form = await open(sized, { perWorkspace: { cpu: '1' } });
-      try {
-        await goTo('Size');
-        // The cap is said without an aggregate quota too.
-        expect(screen.queryByRole('group', { name: 'Your quota' })).toBeNull();
-        expect(screen.getByText('A workspace is entitled to 1 vCPU at most.')).toBeInTheDocument();
-        expect(await template()).toBeEnabled();
-        await userEvent.click(await template());
-        expect(screen.getByText(/Choose a smaller custom size, or another/)).toBeInTheDocument();
-      } finally {
-        form.restore();
-      }
+      await open(sized, { perWorkspace: { cpu: '1' } });
+      await goTo('Size');
+      // The cap is said without an aggregate quota too.
+      expect(screen.queryByRole('group', { name: 'Your quota' })).toBeNull();
+      expect(screen.getByText('A workspace is entitled to 1 vCPU at most.')).toBeInTheDocument();
+      expect(await template()).toBeEnabled();
+      await userEvent.click(await template());
+      expect(screen.getByText(/Choose a smaller custom size, or another/)).toBeInTheDocument();
     });
 
     const requests = { requests: { cpu: '2', memory: '4Gi' } };
@@ -251,11 +224,7 @@ describe('NewWorkspacePage', () => {
       'sends a sizing, each limit within its own caps, with %s',
       async (_what, sizing, quota, image, sent) => {
         const form = await open(sizing, quota, image);
-        try {
-          expect(await form.create()).toEqual(sent);
-        } finally {
-          form.restore();
-        }
+        expect(await form.create()).toEqual(sent);
       },
     );
 
@@ -319,96 +288,71 @@ describe('NewWorkspacePage', () => {
       ],
     ])('moves only %s', async (_what, sizing, quota, image, index, value, sent) => {
       const form = await open(sizing, quota, image);
-      try {
-        const sliders = await form.sliders();
-        const other = sliders[1 - index];
-        const shown = other.getAttribute('aria-valuetext');
-        fireEvent.change(sliders[index], { target: { value: String(value) } });
-        expect(other).toHaveAttribute('aria-valuetext', shown);
-        expect(await form.create()).toEqual(sent);
-      } finally {
-        form.restore();
-      }
+      const sliders = await form.sliders();
+      const other = sliders[1 - index];
+      const shown = other.getAttribute('aria-valuetext');
+      fireEvent.change(sliders[index], { target: { value: String(value) } });
+      expect(other).toHaveAttribute('aria-valuetext', shown);
+      expect(await form.create()).toEqual(sent);
     });
 
     it('keeps the other limit when the quota drops after a move', async () => {
       const form = await open(sized);
-      try {
-        const [cpuSlider, memorySlider] = await form.sliders();
-        fireEvent.change(cpuSlider, { target: { value: '1500' } });
-        apiMock.route('/api/v1/me/quota', {
-          policy: 'default',
-          defaults: { cpu: '1', memory: '2Gi' },
-          perWorkspace: { cpu: '1' },
-        });
-        // Back on the tab: the quota is read again.
-        fireEvent(window, new Event('visibilitychange'));
-        await waitFor(() => expect(cpuSlider).toHaveAttribute('max', '1000'));
-        expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(4 * gi));
-        expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
-      } finally {
-        form.restore();
-      }
+      const [cpuSlider, memorySlider] = await form.sliders();
+      fireEvent.change(cpuSlider, { target: { value: '1500' } });
+      apiMock.route('/api/v1/me/quota', {
+        policy: 'default',
+        defaults: { cpu: '1', memory: '2Gi' },
+        perWorkspace: { cpu: '1' },
+      });
+      // Back on the tab: the quota is read again.
+      fireEvent(window, new Event('visibilitychange'));
+      await waitFor(() => expect(cpuSlider).toHaveAttribute('max', '1000'));
+      expect(memorySlider).toHaveAttribute('aria-valuetext', displayMemory(4 * gi));
+      expect(await form.create()).toEqual({ cpu: '1', memory: '4Gi' });
     });
 
     it('shows the template sizing without the override right', async () => {
-      const form = await open(
-        { ...sized, allowedOverrides: [] },
-        { perWorkspace: { memory: '1Gi' } },
-      );
-      try {
-        await goTo('Check');
-        const text = t('portal.fixedSizing', { cpu: '2', memory: displayMemory(4 * gi) });
-        expect(screen.getByText(text)).toBeInTheDocument();
-        // Never clamped to the policy's cap: said as it is, and refused.
-        expect(screen.getByText(/needs 4 Gi of memory, but you can use 1 Gi/)).toBeInTheDocument();
-        expect(action()).toBeDisabled();
-      } finally {
-        form.restore();
-      }
+      await open({ ...sized, allowedOverrides: [] }, { perWorkspace: { memory: '1Gi' } });
+      await goTo('Check');
+      const text = t('portal.fixedSizing', { cpu: '2', memory: displayMemory(4 * gi) });
+      expect(screen.getByText(text)).toBeInTheDocument();
+      // Never clamped to the policy's cap: said as it is, and refused.
+      expect(screen.getByText(/needs 4 Gi of memory, but you can use 1 Gi/)).toBeInTheDocument();
+      expect(action()).toBeDisabled();
     });
   });
 
   it('posts an off-step default as is, not snapped to the slider step', async () => {
-    const quota = await apiMock.api.get('/api/v1/me/quota');
     apiMock.route('/api/v1/me/quota', {
       policy: 'default',
       defaults: { cpu: '350m', memory: '556Mi' },
     });
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await create();
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await create();
 
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      expect(apiMock.api.post.mock.calls[0]).toMatchObject([
-        '/api/v1/workspaces',
-        { resources: { cpu: '350m', memory: '556Mi' } },
-      ]);
-    } finally {
-      apiMock.route('/api/v1/me/quota', quota.data);
-    }
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0]).toMatchObject([
+      '/api/v1/workspaces',
+      { resources: { cpu: '350m', memory: '556Mi' } },
+    ]);
   });
 
   it('shows no quota for a resource without aggregate cap', async () => {
-    const quota = await apiMock.api.get('/api/v1/me/quota');
     apiMock.route('/api/v1/me/quota', {
       policy: 'default',
       limits: { memory: '8Gi' },
       used: { memory: '2Gi' },
     });
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Size');
-      const quotas = within(screen.getByRole('group', { name: 'Your quota' }));
-      expect(quotas.getByText('2.5 / 8 Gi')).toBeInTheDocument();
-      expect(quotas.queryByText('CPU')).toBeNull();
-    } finally {
-      apiMock.route('/api/v1/me/quota', quota.data);
-    }
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Size');
+    const quotas = within(screen.getByRole('group', { name: 'Your quota' }));
+    expect(quotas.getByText('2.5 / 8 Gi')).toBeInTheDocument();
+    expect(quotas.queryByText('CPU')).toBeNull();
   });
 
   // A retained volume lives in one namespace: chosen under a template,
@@ -420,7 +364,6 @@ describe('NewWorkspacePage', () => {
     ['drops', 'changes namespace', 'waas-team', undefined],
     ['keeps', 'has no namespace preview', null, 'home-old'],
   ])('%s the chosen retained volume when the template %s', async (_verb, _when, kde, sent) => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     const template = (name: string, displayName: string) => ({
       name,
       displayName,
@@ -443,32 +386,26 @@ describe('NewWorkspacePage', () => {
       }
       return tableGet(path);
     });
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Files');
-      await pick(/home-old/);
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Files');
+    await pick(/home-old/);
 
-      await userEvent.click(stepButton('Desktop'));
-      await pick(/KDE Desktop/);
-      await waitFor(() => expect(screen.queryByText('waas-marc')).toBeNull());
-      if (kde) expect(screen.getByText(kde)).toBeInTheDocument();
-      expect(screen.queryByRole('radio', { name: /home-old/ })).toBeNull();
-      await create();
+    await userEvent.click(stepButton('Desktop'));
+    await pick(/KDE Desktop/);
+    await waitFor(() => expect(screen.queryByText('waas-marc')).toBeNull());
+    if (kde) expect(screen.getByText(kde)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /home-old/ })).toBeNull();
+    await create();
 
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
-        string,
-        { templateRef: string; homeVolumeName?: string },
-      ];
-      expect(input.templateRef).toBe('kde');
-      expect(input.homeVolumeName).toBe(sent);
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
-      apiMock.route('/api/v1/volumes', []);
-    }
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
+      string,
+      { templateRef: string; homeVolumeName?: string },
+    ];
+    expect(input.templateRef).toBe('kde');
+    expect(input.homeVolumeName).toBe(sent);
   });
 
   // Reuse, from the volumes page: chosen before the template is.
@@ -484,24 +421,20 @@ describe('NewWorkspacePage', () => {
         ? Promise.resolve({ data: { namespace } })
         : tableGet(path),
     );
-    try {
-      signIn({ username: 'marc' });
-      openPage('?volume=waas-marc/home-old');
-      expect(screen.getByText(/will start with the files of volume home-old/)).toBeInTheDocument();
-      await pick(/XFCE Desktop/);
-      await goTo('Files');
-      expect(
-        screen.getByRole('radio', { name: sent ? /home-old/ : /New empty volume/ }),
-      ).toBeChecked();
-      expect(screen.queryAllByText(/home-old cannot be used/)).toHaveLength(sent ? 0 : 1);
+    signIn({ username: 'marc' });
+    openPage('?volume=waas-marc/home-old');
+    expect(screen.getByText(/will start with the files of volume home-old/)).toBeInTheDocument();
+    await pick(/XFCE Desktop/);
+    await goTo('Files');
+    expect(
+      screen.getByRole('radio', { name: sent ? /home-old/ : /New empty volume/ }),
+    ).toBeChecked();
+    expect(screen.queryAllByText(/home-old cannot be used/)).toHaveLength(sent ? 0 : 1);
 
-      await create();
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ templateRef: 'xfce' });
-      expect(apiMock.api.post.mock.calls[0][1]).toHaveProperty('homeVolumeName', sent);
-    } finally {
-      apiMock.route('/api/v1/volumes', []);
-    }
+    await create();
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toMatchObject({ templateRef: 'xfce' });
+    expect(apiMock.api.post.mock.calls[0][1]).toHaveProperty('homeVolumeName', sent);
   });
 
   // Sent before the preview answers, the volume could reach another namespace.
@@ -559,24 +492,14 @@ describe('NewWorkspacePage', () => {
       limits: { cpu: '3' },
       used: { cpu: '1' },
     };
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', templates);
     apiMock.route('/api/v1/me/quota', quota);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Size');
-      const [cpuSlider] = await screen.findAllByRole('slider');
-      expect(cpuSlider).toHaveAttribute('max', max);
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-      apiMock.route('/api/v1/me/quota', {
-        policy: 'default',
-        perWorkspace: { cpu: '2', memory: '4Gi' },
-        defaults: { cpu: '1', memory: '2Gi' },
-      });
-    }
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Size');
+    const [cpuSlider] = await screen.findAllByRole('slider');
+    expect(cpuSlider).toHaveAttribute('max', max);
   });
 
   // The template's owner skips its lists (allowedOverrides, userParams),
@@ -586,8 +509,6 @@ describe('NewWorkspacePage', () => {
     ['a user with the right', 'zoe', ['protocolParams'], undefined],
     ['a user without the right', 'zoe', [], null],
   ])('offers the template settings to %s', async (_who, owner, allowedOverrides, extra) => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
-    const meta = await apiMock.api.get('/api/v1/meta/protocols');
     const setting = (name: string) => ({ name, kind: 'int', tier: 'ui', category: 'display' });
     apiMock.route('/api/v1/meta/protocols', [
       {
@@ -614,38 +535,33 @@ describe('NewWorkspacePage', () => {
         ],
       },
     ]);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      if (extra === null) {
-        await goTo('Check');
-        expect(screen.queryByLabelText(/Max frames per second/)).toBeNull();
-        return;
-      }
-      await goTo('Options');
-      const fps = await screen.findByRole('spinbutton', { name: 'Max frames per second' });
-      // Unset in the template: said so. Set: shown as the value in force.
-      expect(fps).toHaveAttribute('placeholder', 'Image default');
-      expect(screen.queryByRole('option', { name: 'Default (30)' }) !== null).toBe(
-        extra !== undefined,
-      );
-      await userEvent.type(fps, '30');
-      expect(screen.queryByRole('group', { name: 'Raw keyboard' }) !== null).toBe(
-        extra !== undefined,
-      );
-      await create();
-
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
-        string,
-        { overrides?: unknown },
-      ];
-      expect(input.overrides).toEqual({ protocolSettings: { 'encoding.max_frame_rate': '30' } });
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-      apiMock.route('/api/v1/meta/protocols', meta.data);
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    if (extra === null) {
+      await goTo('Check');
+      expect(screen.queryByLabelText(/Max frames per second/)).toBeNull();
+      return;
     }
+    await goTo('Options');
+    const fps = await screen.findByRole('spinbutton', { name: 'Max frames per second' });
+    // Unset in the template: said so. Set: shown as the value in force.
+    expect(fps).toHaveAttribute('placeholder', 'Image default');
+    expect(screen.queryByRole('option', { name: 'Default (30)' }) !== null).toBe(
+      extra !== undefined,
+    );
+    await userEvent.type(fps, '30');
+    expect(screen.queryByRole('group', { name: 'Raw keyboard' }) !== null).toBe(
+      extra !== undefined,
+    );
+    await create();
+
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    const [, input] = apiMock.api.post.mock.calls[0] as unknown as [
+      string,
+      { overrides?: unknown },
+    ];
+    expect(input.overrides).toEqual({ protocolSettings: { 'encoding.max_frame_rate': '30' } });
   });
 
   it('the metadata tab is gated on the right and lands in the overrides', async () => {
@@ -690,7 +606,6 @@ describe('NewWorkspacePage', () => {
   });
 
   it('drops the label rows of the previous template on a template change', async () => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     const template = (name: string, displayName: string) => ({
       name,
       displayName,
@@ -702,26 +617,20 @@ describe('NewWorkspacePage', () => {
       template('kde', 'KDE Desktop'),
     ]);
     apiMock.route('/api/v1/catalog', [{ name: 'img', templates: ['xfce', 'kde'] }]);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
-      await userEvent.type(screen.getByPlaceholderText('key'), 'team');
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    await userEvent.click(screen.getByRole('button', { name: '+ Add label' }));
+    await userEvent.type(screen.getByPlaceholderText('key'), 'team');
 
-      await userEvent.click(stepButton('Desktop'));
-      await pick(/KDE Desktop/);
-      await goTo('Options');
-      expect(screen.queryByDisplayValue('team')).toBeNull();
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-      apiMock.route('/api/v1/catalog', [{ name: 'xfce-img', templates: ['xfce'] }]);
-    }
+    await userEvent.click(stepButton('Desktop'));
+    await pick(/KDE Desktop/);
+    await goTo('Options');
+    expect(screen.queryByDisplayValue('team')).toBeNull();
   });
 
   it('sends env overrides with names trimmed and blank rows dropped', async () => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', [
       {
         name: 'xfce',
@@ -731,32 +640,26 @@ describe('NewWorkspacePage', () => {
         protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
       },
     ]);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
-      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
-      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
-      await userEvent.type(screen.getAllByRole('textbox', { name: 'NAME' })[0], '  A ');
-      await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[0], '1');
-      await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[1], 'orphan');
-      await create();
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+    await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'NAME' })[0], '  A ');
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[0], '1');
+    await userEvent.type(screen.getAllByRole('textbox', { name: 'value' })[1], 'orphan');
+    await create();
 
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      expect(apiMock.api.post.mock.calls[0]).toMatchObject([
-        '/api/v1/workspaces',
-        { overrides: { env: [{ name: 'A', value: '1' }] } },
-      ]);
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-    }
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0]).toMatchObject([
+      '/api/v1/workspaces',
+      { overrides: { env: [{ name: 'A', value: '1' }] } },
+    ]);
   });
 
   it('writes the chosen protocol and its params to the profile after creation', async () => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
-    const meta = await apiMock.api.get('/api/v1/meta/protocols');
     apiMock.route('/api/v1/workspace-templates', [
       {
         name: 'xfce',
@@ -785,48 +688,41 @@ describe('NewWorkspacePage', () => {
       },
     ]);
     apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
-    apiMock.api.patch.mockClear();
     apiMock.api.patch.mockResolvedValueOnce({ data: { id: 'u1', username: 'marc' } });
-    try {
-      const kept = { protocol: 'vnc' };
-      signIn({
-        username: 'marc',
-        role: 'admin',
-        preferences: { workspaceSettings: { old: kept } },
-      });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
-      await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
-      await userEvent.type(await screen.findByRole('spinbutton'), '16');
-      await create();
+    const kept = { protocol: 'vnc' };
+    signIn({
+      username: 'marc',
+      role: 'admin',
+      preferences: { workspaceSettings: { old: kept } },
+    });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
+    await userEvent.type(await screen.findByRole('spinbutton'), '16');
+    await create();
 
-      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
-      expect(apiMock.api.patch.mock.calls[0]).toEqual([
-        '/api/v1/me',
-        {
-          preferences: {
-            workspaceSettings: {
-              old: kept,
-              w9: {
-                protocol: 'vnc',
-                params: { 'color-depth': '16' },
-                paramsByProtocol: { vnc: { 'color-depth': '16' } },
-              },
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    expect(apiMock.api.patch.mock.calls[0]).toEqual([
+      '/api/v1/me',
+      {
+        preferences: {
+          workspaceSettings: {
+            old: kept,
+            w9: {
+              protocol: 'vnc',
+              params: { 'color-depth': '16' },
+              paramsByProtocol: { vnc: { 'color-depth': '16' } },
             },
           },
         },
-        expect.any(AbortSignal),
-      ]);
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-      apiMock.route('/api/v1/meta/protocols', meta.data);
-    }
+      },
+      expect.any(AbortSignal),
+    ]);
   });
 
   it('offers only the steps and options the template and the policy open', async () => {
-    const restoreTemplates = await apiMock.api.get('/api/v1/workspace-templates');
     const quota = {
       policy: 'default',
       perWorkspace: { cpu: '2', memory: '4Gi' },
@@ -851,57 +747,51 @@ describe('NewWorkspacePage', () => {
       within(screen.getByRole('complementary'))
         .getAllByRole('listitem')
         .map((item) => item.textContent);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await screen.findByRole('radio', { name: /XFCE Desktop/ });
-      expect(steps()).toEqual(['Desktop', 'Files', 'Size', 'Options', 'Check']);
-      await pick(/XFCE Desktop/);
-      // No retained volume: nothing to choose about files.
-      await waitFor(() => expect(steps()).toEqual(['Desktop', 'Size', 'Options', 'Check']));
-      expect(options()).toEqual([
-        'Connection',
-        'Schedule',
-        'Environment',
-        'Metadata',
-        'Node placement',
-      ]);
-      expect(rights()).toEqual([
-        'Resources',
-        'Schedule',
-        'Environment',
-        'Metadata',
-        'Node placement',
-      ]);
+    signIn({ username: 'marc' });
+    openPage();
+    await screen.findByRole('radio', { name: /XFCE Desktop/ });
+    expect(steps()).toEqual(['Desktop', 'Files', 'Size', 'Options', 'Check']);
+    await pick(/XFCE Desktop/);
+    // No retained volume: nothing to choose about files.
+    await waitFor(() => expect(steps()).toEqual(['Desktop', 'Size', 'Options', 'Check']));
+    expect(options()).toEqual([
+      'Connection',
+      'Schedule',
+      'Environment',
+      'Metadata',
+      'Node placement',
+    ]);
+    expect(rights()).toEqual([
+      'Resources',
+      'Schedule',
+      'Environment',
+      'Metadata',
+      'Node placement',
+    ]);
 
-      // The policy narrows the template's list down to env.
-      cleanup();
-      apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: ['env'] });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await waitFor(() => expect(steps()).toEqual(['Desktop', 'Options', 'Check']));
-      expect(options()).toEqual(['Connection', 'Environment']);
-      expect(rights()).toEqual(['Environment']);
+    // The policy narrows the template's list down to env.
+    cleanup();
+    apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: ['env'] });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await waitFor(() => expect(steps()).toEqual(['Desktop', 'Options', 'Check']));
+    expect(options()).toEqual(['Connection', 'Environment']);
+    expect(rights()).toEqual(['Environment']);
 
-      // Down to nothing.
-      cleanup();
-      apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: [] });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await waitFor(() => expect(steps()).toEqual(['Desktop', 'Check']));
-      expect(screen.getByText(/this template and your policy set everything/)).toBeInTheDocument();
-      // What the options step would have said about the connection.
-      await goTo('Check');
-      expect(screen.getByText('Connection details')).toBeInTheDocument();
-      expect(screen.getByText(/port 6901/)).toBeInTheDocument();
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restoreTemplates.data);
-      apiMock.route('/api/v1/me/quota', quota);
-    }
+    // Down to nothing.
+    cleanup();
+    apiMock.route('/api/v1/me/quota', { ...quota, allowedOverrides: [] });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await waitFor(() => expect(steps()).toEqual(['Desktop', 'Check']));
+    expect(screen.getByText(/this template and your policy set everything/)).toBeInTheDocument();
+    // What the options step would have said about the connection.
+    await goTo('Check');
+    expect(screen.getByText('Connection details')).toBeInTheDocument();
+    expect(screen.getByText(/port 6901/)).toBeInTheDocument();
   });
 
   it('opens to the owner of the template what its list closes, not what the policy closes', async () => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     const quota = await apiMock.api.get('/api/v1/me/quota');
     apiMock.route('/api/v1/workspace-templates', [
       {
@@ -915,44 +805,38 @@ describe('NewWorkspacePage', () => {
     ]);
     const options = () =>
       [...document.querySelectorAll('[data-step="options"] [data-tab]')].map((b) => b.textContent);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Size');
-      await goTo('Options');
-      expect(options()).toEqual([
-        'Connection',
-        'Schedule',
-        'Environment',
-        'Metadata',
-        'Node placement',
-      ]);
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Size');
+    await goTo('Options');
+    expect(options()).toEqual([
+      'Connection',
+      'Schedule',
+      'Environment',
+      'Metadata',
+      'Node placement',
+    ]);
 
-      cleanup();
-      apiMock.route('/api/v1/me/quota', { ...(quota.data as object), allowedOverrides: ['env'] });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      noStepButton('Size');
-      expect(options()).toEqual(['Connection', 'Environment']);
-      await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
-      await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
-      await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
-      await create();
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      expect(apiMock.api.post.mock.calls[0][1]).toEqual({
-        templateRef: 'xfce',
-        overrides: { env: [{ name: 'A', value: '' }] },
-      });
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-      apiMock.route('/api/v1/me/quota', quota.data);
-    }
+    cleanup();
+    apiMock.route('/api/v1/me/quota', { ...(quota.data as object), allowedOverrides: ['env'] });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    noStepButton('Size');
+    expect(options()).toEqual(['Connection', 'Environment']);
+    await userEvent.click(screen.getByRole('button', { name: 'Environment' }));
+    await userEvent.click(screen.getByRole('button', { name: /Add variable/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'NAME' }), 'A');
+    await create();
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toEqual({
+      templateRef: 'xfce',
+      overrides: { env: [{ name: 'A', value: '' }] },
+    });
   });
 
   it('places the workspace on nodes from its creation, with the rights to', async () => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', [
       {
         name: 'xfce',
@@ -962,35 +846,31 @@ describe('NewWorkspacePage', () => {
         protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
       },
     ]);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
-      await userEvent.click(screen.getByRole('button', { name: '+ Add selector' }));
-      await userEvent.type(screen.getByPlaceholderText('label'), 'zone');
-      await userEvent.type(screen.getAllByPlaceholderText('value')[0], 'a');
-      await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
-      await userEvent.type(screen.getByPlaceholderText('taint key'), 'gpu');
-      await userEvent.selectOptions(screen.getByLabelText('Operator'), 'Exists');
-      await goTo('Check');
-      const check = within(document.querySelector<HTMLElement>('[data-step="check"]')!);
-      expect(check.getByText('Node selector').nextElementSibling).toHaveTextContent('zone');
-      expect(check.getByText('Tolerations').nextElementSibling).toHaveTextContent('gpu');
-      await create();
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Add selector' }));
+    await userEvent.type(screen.getByPlaceholderText('label'), 'zone');
+    await userEvent.type(screen.getAllByPlaceholderText('value')[0], 'a');
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await userEvent.type(screen.getByPlaceholderText('taint key'), 'gpu');
+    await userEvent.selectOptions(screen.getByLabelText('Operator'), 'Exists');
+    await goTo('Check');
+    const check = within(document.querySelector<HTMLElement>('[data-step="check"]')!);
+    expect(check.getByText('Node selector').nextElementSibling).toHaveTextContent('zone');
+    expect(check.getByText('Tolerations').nextElementSibling).toHaveTextContent('gpu');
+    await create();
 
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      expect(apiMock.api.post.mock.calls[0][1]).toEqual({
-        templateRef: 'xfce',
-        overrides: {
-          nodeSelector: { zone: 'a' },
-          tolerations: [{ key: 'gpu', operator: 'Exists' }],
-        },
-      });
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-    }
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toEqual({
+      templateRef: 'xfce',
+      overrides: {
+        nodeSelector: { zone: 'a' },
+        tolerations: [{ key: 'gpu', operator: 'Exists' }],
+      },
+    });
   });
 
   // A connect may pick any protocol of the template: without the right to
@@ -999,7 +879,6 @@ describe('NewWorkspacePage', () => {
     ['in the profile alone without the protocol right', [], undefined],
     ['on the workspace too with the right', ['protocol'], { protocol: 'vnc' }],
   ])('files the protocol chosen %s', async (_where, allowedOverrides, overrides) => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', [
       {
         name: 'xfce',
@@ -1013,30 +892,24 @@ describe('NewWorkspacePage', () => {
       },
     ]);
     apiMock.api.post.mockResolvedValueOnce({ data: { id: 'w9' } });
-    apiMock.api.patch.mockClear();
     apiMock.api.patch.mockResolvedValueOnce({ data: { id: 'u1', username: 'marc' } });
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
-      await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
-      await create();
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    await userEvent.click(screen.getByRole('button', { name: /^VNC/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /Connect with this protocol/ }));
+    await create();
 
-      await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
-      expect(apiMock.api.post.mock.calls[0][1]).toEqual({ templateRef: 'xfce', overrides });
-      expect(apiMock.api.patch.mock.calls[0].slice(0, 2)).toEqual([
-        '/api/v1/me',
-        { preferences: { workspaceSettings: { w9: { protocol: 'vnc' } } } },
-      ]);
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-    }
+    await waitFor(() => expect(apiMock.api.patch).toHaveBeenCalled());
+    expect(apiMock.api.post.mock.calls[0][1]).toEqual({ templateRef: 'xfce', overrides });
+    expect(apiMock.api.patch.mock.calls[0].slice(0, 2)).toEqual([
+      '/api/v1/me',
+      { preferences: { workspaceSettings: { w9: { protocol: 'vnc' } } } },
+    ]);
   });
 
   it('leaves a schedule emptied empty, and creates with the one of the template', async () => {
-    const restore = await apiMock.api.get('/api/v1/workspace-templates');
     apiMock.route('/api/v1/workspace-templates', [
       {
         name: 'xfce',
@@ -1047,34 +920,30 @@ describe('NewWorkspacePage', () => {
         protocols: [{ name: 'kasmvnc', port: 6901, default: true }],
       },
     ]);
-    try {
-      signIn({ username: 'marc' });
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
-      const timezone = screen.getByDisplayValue('Europe/Paris');
-      await userEvent.clear(screen.getByDisplayValue('0 8 * * 1-5'));
-      await userEvent.clear(timezone);
-      // Not the template's again.
-      expect(timezone).toHaveValue('');
-      expect(screen.queryByDisplayValue('0 8 * * 1-5')).toBeNull();
-      expect(screen.getByText("Left empty, the template's schedule applies.")).toBeVisible();
-      // A toleration row left as added is none.
-      await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
-      await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
-      await goTo('Check');
-      expect(screen.getByText("The template's")).toBeInTheDocument();
-      await create();
+    signIn({ username: 'marc' });
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+    const timezone = screen.getByDisplayValue('Europe/Paris');
+    await userEvent.clear(screen.getByDisplayValue('0 8 * * 1-5'));
+    await userEvent.clear(timezone);
+    // Not the template's again.
+    expect(timezone).toHaveValue('');
+    expect(screen.queryByDisplayValue('0 8 * * 1-5')).toBeNull();
+    expect(screen.getByText("Left empty, the template's schedule applies.")).toBeVisible();
+    // A toleration row left as added is none.
+    await userEvent.click(screen.getByRole('button', { name: 'Node placement' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Add toleration' }));
+    await goTo('Check');
+    expect(screen.getByText("The template's")).toBeInTheDocument();
+    await create();
 
-      await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
-      // Never an empty schedule: it would count as an override.
-      expect(JSON.parse(JSON.stringify(apiMock.api.post.mock.calls[0][1]))).toStrictEqual({
-        templateRef: 'xfce',
-      });
-    } finally {
-      apiMock.route('/api/v1/workspace-templates', restore.data);
-    }
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalled());
+    // Never an empty schedule: it would count as an override.
+    expect(JSON.parse(JSON.stringify(apiMock.api.post.mock.calls[0][1]))).toStrictEqual({
+      templateRef: 'xfce',
+    });
   });
 
   it('shows the template config read-only on the kasmvnc tab only', async () => {
@@ -1119,8 +988,6 @@ describe('steps and address', () => {
       ...more,
     });
   beforeEach(() => {
-    apiMock.api.post.mockClear();
-    apiMock.api.get.mockImplementation(get);
     apiMock.route('/api/v1/workspace-templates', [
       template('xfce', 'XFCE Desktop'),
       template('kde', 'KDE Plasma'),
@@ -1314,23 +1181,18 @@ describe('steps and address', () => {
         protocols: [{ name: 'vnc', default: true, resolvedUserParams: ['depth'] }],
       }),
     ]);
-    const meta = await apiMock.api.get('/api/v1/meta/protocols');
     apiMock.route('/api/v1/meta/protocols', [
       {
         name: 'vnc',
         params: [{ name: 'depth', kind: 'int', max: 32, tier: 'ui', category: 'display' }],
       },
     ]);
-    try {
-      openPage();
-      await pick(/XFCE Desktop/);
-      await goTo('Options');
-      typeDepth('16');
-      await goTo('Check');
-      await run();
-    } finally {
-      apiMock.route('/api/v1/meta/protocols', meta.data);
-    }
+    openPage();
+    await pick(/XFCE Desktop/);
+    await goTo('Options');
+    typeDepth('16');
+    await goTo('Check');
+    await run();
   };
 
   it('keeps its steps accepted on the way back, each holding what it needs', () =>
@@ -1475,7 +1337,6 @@ describe('running workspace limit', () => {
   };
 
   beforeEach(() => {
-    apiMock.api.post.mockClear();
     apiMock.route('/api/v1/me/quota', {
       ...baseQuota,
       maxRunningWorkspaces: 1,
@@ -1496,8 +1357,7 @@ describe('running workspace limit', () => {
   });
 
   afterEach(() => {
-    apiMock.route('/api/v1/me/quota', baseQuota);
-    apiMock.route('/api/v1/workspaces', []);
+    vi.useRealTimers();
     cleanup();
   });
 
@@ -1561,17 +1421,19 @@ describe('running workspace limit', () => {
 
     await screen.findByText('Running workspace limit reached');
     await userEvent.click(screen.getByRole('radio', { name: /Pause another workspace first/ }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    // Still running: it holds its slot, the creation would be refused.
+    // Still running at the next look: it holds its slot, the creation would be refused.
     expect(await screen.findByRole('button', { name: 'Pausing…' })).toBeDisabled();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(apiMock.api.post).toHaveBeenCalledTimes(1);
 
     apiMock.route('/api/v1/workspaces', [
       { id: 'w-busy', name: 'busy', displayName: 'Busy', phase: 'Paused', paused: true },
     ]);
-    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await waitFor(() => expect(apiMock.api.post).toHaveBeenCalledTimes(2));
     expect(apiMock.api.post.mock.calls[0][0]).toBe('/api/v1/workspaces/w-busy/pause');
     const [path, input] = apiMock.api.post.mock.calls[1] as unknown as [
       string,

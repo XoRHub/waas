@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { leftTo, renderPage } from '@/test/page';
@@ -25,11 +25,7 @@ const usage = (over: Partial<UserUsage> & { userId: string }): UserUsage => ({
 });
 
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 
 beforeEach(() => {
   apiMock.route(USERS, [
@@ -53,10 +49,6 @@ beforeEach(() => {
     usage({ userId: 'u-bob', workspaces: 1, used: { cpu: '0', memory: '0', storage: '5Gi' } }),
     usage({ userId: 'gone', username: undefined, workspaces: 1 }),
   ]);
-});
-
-afterEach(() => {
-  apiMock.api.delete.mockClear();
 });
 
 const renderAsAdmin = () => {
@@ -141,7 +133,6 @@ describe('admin users list', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(up.usageError);
     expect(cells(await rowOf('bob')).slice(2, 8)).toEqual(['—', '—', '—', '—', '—', '—']);
-    apiMock.api.get.mockImplementation(read);
   });
 
   it('searches the names, the addresses and the groups, whatever the accents', async () => {

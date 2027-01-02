@@ -11,11 +11,7 @@ import { WorkspaceEventsPage } from './WorkspaceEventsPage';
 
 const EVENTS = '/api/v1/workspaces/w1/events';
 const apiMock = createApiMock();
-vi.mock('@/lib/api', () => ({
-  get api() {
-    return apiMock.api;
-  },
-}));
+vi.mock('@/lib/api', async () => (await import('@/test/apiMock')).mockApi(() => apiMock));
 vi.mock('@/hooks/useEvents', () => ({ useEvents: () => {} }));
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -52,7 +48,10 @@ beforeEach(() => {
   apiMock.route('/api/v1/me/quota', {});
   signIn({ username: 'alice' });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 it('says that the desktop runs, and tells the events in plain words', async () => {
   await open({ displayName: 'My box' }, [
@@ -174,7 +173,6 @@ it('says nothing of what is left to do when the events cannot be read', async ()
   await poll();
   await screen.findByRole('alert');
   expect(verdict()).toHaveTextContent(/^The desktop is running$/);
-  apiMock.api.get.mockImplementation(answer);
 });
 
 it('keeps the detailed view in the address, and back leaves the page', async () => {
@@ -328,7 +326,6 @@ it('does not say that a new error is unknown before it reads its events', async 
   await waitFor(() => expect(verdict().textContent).toBe('The desktop is unavailableboom'));
   release();
   await waitFor(() => expect(verdict()).toHaveTextContent('no simple explanation'));
-  apiMock.api.get.mockImplementation(answer);
 });
 
 it('shows the raw event when it has no words for its reason', async () => {
@@ -395,7 +392,6 @@ it('says why the events are missing, and tries again', async () => {
   await poll();
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(screen.getByRole('listitem')).toBeInTheDocument();
-  apiMock.api.get.mockImplementation(answer);
 });
 
 it('refreshes at the pace of the server, ages included', async () => {
