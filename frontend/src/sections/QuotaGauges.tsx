@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuota } from '@/hooks/useApi';
 import { parseCpu, parseMemory, showQuantity } from '@/lib/quantity';
 import type { QuotaShare } from '@/lib/sizing';
-import { FieldGroup } from '@/pages/admin/templates/fields';
+import { FieldGroup } from '@/components/fields';
 import type { QuotaStatus, UserUsage } from '@/types';
 
 const inCores = (q: string) => parseCpu(q) / 1000;

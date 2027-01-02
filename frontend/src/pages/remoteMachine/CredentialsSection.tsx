@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Field } from '@/pages/admin/templates/fields';
+import { Field } from '@/components/fields';
 import type { RemoteProtocol } from '@/types';
 import { needsLogin, type CredentialKey, type Credentials } from './credentials';
 

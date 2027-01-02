@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { LockMark } from '@/components/Icon';
 import { KeyValueEditor, addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
 import type { OverrideChange, OverrideDraft } from '@/lib/overrideDraft';
-import { FieldGroup } from '@/pages/admin/templates/fields';
+import { FieldGroup } from '@/components/fields';
 import type { Toleration } from '@/types';
 
 const TOLERATION_OPERATORS = ['Equal', 'Exists'];

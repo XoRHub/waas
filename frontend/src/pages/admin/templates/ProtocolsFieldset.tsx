@@ -7,7 +7,7 @@ import { AMBER_PILL_CLASS } from '@/lib/badges';
 import { protocolLabel, protocolMetaOf } from '@/lib/viewers/registry';
 import { categoryDelegated, paramDelegated, toggleCategory, toggleName } from '@/lib/userParams';
 import type { ParamMeta, ProtocolMeta } from '@/types';
-import { Field } from './fields';
+import { Field } from '@/components/fields';
 
 /** What choosing an experimental protocol means. A notice, never a gate:
  * the save goes through. */

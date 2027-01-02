@@ -4,7 +4,7 @@ import { YesNoField } from '@/components/ParamField';
 import { TabbedPanels } from '@/components/TabbedPanels';
 import { formatSetting, parseSetting, type SettingKind, type SettingValue } from '@/lib/selkiesEnv';
 import type { TemplateEnvVar } from '@/types';
-import { Row } from './fields';
+import { Row } from '@/components/fields';
 
 interface Setting {
   name: string;

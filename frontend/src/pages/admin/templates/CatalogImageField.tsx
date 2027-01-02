@@ -13,7 +13,7 @@ import {
 } from '@/lib/catalogVersions';
 import { fuzzyFilter } from '@/lib/fuzzy';
 import type { DeploymentRecommendation, DiscoveredImage } from '@/types';
-import { FieldGroup } from './fields';
+import { FieldGroup } from '@/components/fields';
 
 /** Picker id of "all the catalogs". Cannot collide with a catalog name
  * (K8s names never start with an underscore). */

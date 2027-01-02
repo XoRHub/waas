@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { InfoTip } from '@/components/InfoTip';
 import type { ProtocolAgent, ProtocolMeta } from '@/types';
-import { Field } from './fields';
+import { Field } from '@/components/fields';
 import { ResourcesFieldset } from './ResourcesFieldset';
 
 /** Only what differs from the defaults reaches the CR: an emptied field

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
-import { FieldGroup } from '@/pages/admin/templates/fields';
+import { FieldGroup } from '@/components/fields';
 
 /** Labels and annotations overrides. The row editors hold drafts: key this
  *  component to re-seed them. */

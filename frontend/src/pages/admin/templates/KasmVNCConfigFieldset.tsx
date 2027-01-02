@@ -20,7 +20,7 @@ import {
 import { findDiscovered } from '@/lib/templates';
 import { protocolMetaOf } from '@/lib/viewers/registry';
 import type { ParamMeta } from '@/types';
-import { Row } from './fields';
+import { Row } from '@/components/fields';
 import { validateKasmVNCConfig } from './validate';
 
 /**

@@ -4,7 +4,7 @@ import { addButton, removeButton, rowInput } from '@/components/KeyValueEditor';
 import { useKnownGroups, type OverrideFieldMeta } from '@/hooks/useApi';
 import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import type { CatalogImage } from '@/types';
-import { Checks, Field, FieldGroup, Quantities, withStored } from '../templates/fields';
+import { Checks, Field, FieldGroup, Quantities, withStored } from '@/components/fields';
 import type { PolicyInput } from './policyYaml';
 import { expires } from './summary';
 

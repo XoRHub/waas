@@ -13,7 +13,7 @@ import {
   FieldGroup,
   Quantities,
   withStored,
-} from '../templates/fields';
+} from '@/components/fields';
 import type { ImageInput } from './imageYaml';
 
 // The blocks of the image form: its steps and its tabs lay the same ones

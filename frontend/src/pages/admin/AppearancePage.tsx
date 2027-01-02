@@ -66,7 +66,7 @@ import {
 } from './appearance/fields';
 import { AppearancePreview, type PreviewView } from './appearance/Preview';
 import { AdminPanel } from './shared';
-import { Field, FieldGroup } from './templates/fields';
+import { Field, FieldGroup } from '@/components/fields';
 
 // What each tab edits: its dot shows a change not saved yet.
 const TAB_SETTINGS: Record<AppearanceTab, (keyof AppearanceForm)[]> = {

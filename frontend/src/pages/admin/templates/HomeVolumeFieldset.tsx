@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyValueEditor } from '@/components/KeyValueEditor';
 import type { TemplateInput } from '@/hooks/useApi';
 import { YamlEditor } from '@/components/YamlEditor';
-import { FieldGroup } from './fields';
+import { FieldGroup } from '@/components/fields';
 import { setHomeVolumeKey } from './homeVolume';
 import { validateClaimSpec } from './validate';
 

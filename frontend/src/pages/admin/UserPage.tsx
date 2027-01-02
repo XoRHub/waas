@@ -13,7 +13,7 @@ import { said } from '@/lib/yamlShape';
 import { useAuthStore } from '@/stores/authStore';
 import type { User } from '@/types';
 import { ItemStatus, isGone, itemPath, useItemName, useOpened } from './itemPage';
-import { Field } from './templates/fields';
+import { Field } from '@/components/fields';
 import { nameOf } from './UsersPage';
 
 const LIST = '/admin/users';

@@ -4,7 +4,7 @@ import { K8S_NAME_PATTERN } from '@/lib/k8sName';
 import { HOME_MOUNT_PATH_PATTERN } from './validate';
 import type { DeploymentRecommendation } from '@/types';
 import { CatalogImageField, type PickedImage } from './CatalogImageField';
-import { Field } from './fields';
+import { Field } from '@/components/fields';
 import { setHomeVolumeKey } from './homeVolume';
 
 /**

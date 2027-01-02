@@ -25,7 +25,7 @@ import { useToPortal } from '@/hooks/usePortalTabs';
 import { buildCreateInput } from '@/dialogs/buildCreateInput';
 import { RunningLimitDialog } from '@/dialogs/RunningLimitDialog';
 import { SidePanel } from '@/pages/newWorkspace/SidePanel';
-import { Field } from '@/pages/admin/templates/fields';
+import { Field } from '@/components/fields';
 import { TemplatePicker } from '@/pages/newWorkspace/TemplatePicker';
 import { QuotaShares } from '@/sections/QuotaGauges';
 import { ConnectionSection, hasConnectionChoice } from '@/sections/ConnectionSection';
